@@ -450,25 +450,27 @@ extension MAAViewModel {
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
-        var firstStart = true
+        var shouldStartGame = !isConnectionRetry
         for (index, task) in tasks.enumerated() {
             guard case .startup(var config) = task.task else {
                 continue
             }
 
-            config.client_type = clientChannel
-            tasks[index] = .init(id: task.id, task: .startup(config), enabled: task.enabled)
+            if config.client_type != clientChannel {
+                config.client_type = clientChannel
+                tasks[index] = .init(id: task.id, task: .startup(config), enabled: task.enabled)
+            }
 
-            if touchMode == .MacPlayTools, task.enabled, config.start_game_enabled, firstStart {
+            if shouldStartGame, touchMode == .MacPlayTools, task.enabled, config.start_game_enabled {
                 guard await startGame(client: config.client_type) else {
                     throw MAAError.gameStartFailed
                 }
-                firstStart = false
+                shouldStartGame = false
             }
         }
 
         for (index, task) in tasks.enumerated() {
-            guard case .closedown(var config) = task.task else {
+            guard case .closedown(var config) = task.task, config.client_type != clientChannel else {
                 continue
             }
 
@@ -619,11 +621,22 @@ extension MAAViewModel {
 
         try await ensureHandle()
 
-        let params = ["task_names": [name], "params": params]
-        let data = try JSONSerialization.data(withJSONObject: params)
+        let taskParams: [String: Any?]
+        if name == "StrongholdProtocol" {
+            taskParams = (params as? [String: Any]) ?? [:]
+        } else {
+            taskParams = ["task_names": [name], "params": params]
+        }
+
+        let data = try JSONSerialization.data(withJSONObject: taskParams)
         let string = String(data: data, encoding: .utf8)
 
-        try await _ = handle?.appendTask(type: .Custom, params: string ?? "")
+        if name == "StrongholdProtocol" {
+            try await _ = handle?.appendTask(type: .StrongholdProtocol, params: string ?? "")
+        } else {
+            try await _ = handle?.appendTask(type: .Custom, params: string ?? "")
+        }
+
         try await handle?.start()
 
         status = .busy

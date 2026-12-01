@@ -153,23 +153,20 @@ import IOKit.pwr_mgt
             return
         }
 
-        guard runningTimers[config.uniqueKey] != nil else { return }
+        guard let timer = runningTimers[config.uniqueKey]?.timer else { return }
         do {
             try await viewModel.startTasks(isConnectionRetry: attempt > 1)
         } catch MaaCoreError.connectFailed where attempt < Self.maxConnectionAttempts {
-            guard runningTimers[config.uniqueKey] != nil, viewModel.status == .idle else { return }
+            guard timer.isValid, viewModel.status == .idle else { return }
             let nextAttempt = attempt + 1
             viewModel.logWarn("模拟器连接失败，\(Self.retryDelaySeconds) 秒后重试（第 \(nextAttempt)/\(Self.maxConnectionAttempts) 次连接）")
-            let task = Task { [weak self] in
-                do {
-                    try await Task.sleep(for: .seconds(Self.retryDelaySeconds))
-                } catch { return }
+            cancelPendingRetry()
+            pendingRetry = (config.uniqueKey, Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Self.retryDelaySeconds))
                 guard let self, !Task.isCancelled else { return }
                 pendingRetry = nil
                 await startDailyTaskIfNeeded(config: config, attempt: nextAttempt)
-            }
-            cancelPendingRetry()
-            pendingRetry = (config.uniqueKey, task)
+            })
         } catch {
             viewModel.logStartFailure(error)
         }
