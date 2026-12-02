@@ -3984,13 +3984,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recycling Station (speculative translation, not yet released)"
+            "value" : "Recycling Station"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "재활용 시설 (추측 번역, 미실장)"
+            "value" : "재활용 시설"
           }
         }
       }
