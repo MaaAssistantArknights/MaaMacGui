@@ -8,9 +8,9 @@
 import Foundation
 import os
 
-@propertyWrapper struct Defaults<Value: Equatable & Sendable> {
-    private let observer: UserDefaultsObserver<Value>
-    var wrappedValue: Value {
+@propertyWrapper struct Defaults<Bridge: DefaultsBridge> {
+    private let observer: UserDefaultsObserver<Bridge>
+    var wrappedValue: Bridge.Value {
         get {
             observer.value
         }
@@ -21,96 +21,56 @@ import os
 }
 
 extension Defaults {
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == Bool {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
+    init(wrappedValue: Bool, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<Bool> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == Int {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
+    init(wrappedValue: Int, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<Int> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == Double {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
+    init(wrappedValue: Double, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<Double> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == String {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
+    init(wrappedValue: String, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<String> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == URL {
-        let converter = UserDefaultsObserver.Converter { store, key in
-            store.url(forKey: key)
-        } write: { store, key, value in
-            store.set(value, forKey: key)
-        }
-        observer = .init(key: key, store: store, value: wrappedValue, converter: converter)
+    init(wrappedValue: URL, _ key: String, store: UserDefaults = .standard) where Bridge == URLBridge {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == Date {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
+    init(wrappedValue: Date, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<Date> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value == Data {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: nil)
-    }
-}
-
-extension Defaults where Value: RawRepresentable {
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value.RawValue == Int {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: .init())
+    init(wrappedValue: Data, _ key: String, store: UserDefaults = .standard) where Bridge == NativeBridge<Data> {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init(wrappedValue: Value, _ key: String, store: UserDefaults = .standard) where Value.RawValue == String {
-        observer = .init(key: key, store: store, value: wrappedValue, converter: .init())
-    }
-}
-
-extension Defaults where Value: ExpressibleByNilLiteral {
-    init(_ key: String, store: UserDefaults = .standard) where Value == Bool? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == Int? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == Double? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == String? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == URL? {
-        let converter = UserDefaultsObserver.Converter { store, key in
-            store.url(forKey: key) as URL??
-        } write: { store, key, value in
-            store.set(value, forKey: key)
-        }
-        observer = .init(key: key, store: store, value: nil, converter: converter)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == Date? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
-    }
-
-    init(_ key: String, store: UserDefaults = .standard) where Value == Data? {
-        observer = .init(key: key, store: store, value: nil, converter: nil)
+    init(wrappedValue: [String], _ key: String, store: UserDefaults = .standard) where Bridge == StringArrayBridge {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 }
 
 extension Defaults {
-    init<R: RawRepresentable>(_ key: String, store: UserDefaults = .standard) where Value == R?, R.RawValue == Int {
-        observer = .init(key: key, store: store, value: nil, converter: .init(R.self))
+    init<R: RawRepresentable & Equatable & Sendable>(
+        wrappedValue: R, _ key: String, store: UserDefaults = .standard
+    ) where Bridge == RawBridge<R>, R.RawValue == Int {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 
-    init<R: RawRepresentable>(_ key: String, store: UserDefaults = .standard) where Value == R?, R.RawValue == String {
-        observer = .init(key: key, store: store, value: nil, converter: .init(R.self))
+    init<R: RawRepresentable & Equatable & Sendable>(
+        wrappedValue: R, _ key: String, store: UserDefaults = .standard
+    ) where Bridge == RawBridge<R>, R.RawValue == String {
+        observer = .init(key: key, store: store, value: wrappedValue)
     }
 }
 
-private final class UserDefaultsObserver<Value: Equatable & Sendable>: NSObject, nonisolated Observable {
+private final class UserDefaultsObserver<Bridge: DefaultsBridge>: NSObject, nonisolated Observable {
+    typealias Value = Bridge.Value
+
     private let defaultValue: Value
     private let key: String
     private let store: UserDefaults
@@ -125,33 +85,17 @@ private final class UserDefaultsObserver<Value: Equatable & Sendable>: NSObject,
             registrar.withMutation(of: self, keyPath: \.value) {
                 _value.withLock { $0 = newValue }
             }
-            if let converter {
-                converter.write(store, key, newValue)
-            } else {
-                store.set(newValue, forKey: key)
-            }
+            Bridge.write(store, key, newValue)
         }
     }
 
     private let _value: OSAllocatedUnfairLock<Value>
 
-    struct Converter {
-        let read: ((UserDefaults, String) -> Value?)
-        let write: ((UserDefaults, String, Value) -> Void)
-    }
-
-    private let converter: Converter?
-
-    init(key: String, store: UserDefaults, value: Value, converter: Converter?) {
+    init(key: String, store: UserDefaults, value: Value) {
         defaultValue = value
         self.key = key
         self.store = store
-        if let converter {
-            _value = .init(initialState: converter.read(store, key) ?? value)
-        } else {
-            _value = .init(initialState: store.object(forKey: key) as? Value ?? value)
-        }
-        self.converter = converter
+        _value = .init(initialState: Bridge.read(store, key) ?? value)
         super.init()
         store.addObserver(self, forKeyPath: key, context: nil)
     }
@@ -161,12 +105,7 @@ private final class UserDefaultsObserver<Value: Equatable & Sendable>: NSObject,
         context: UnsafeMutableRawPointer?
     ) {
         guard object as AnyObject? === store, keyPath == key else { return }
-        let newValue: Value
-        if let converter {
-            newValue = converter.read(store, key) ?? defaultValue
-        } else {
-            newValue = store.object(forKey: key) as? Value ?? defaultValue
-        }
+        let newValue = Bridge.read(store, key) ?? defaultValue
         guard _value.withLock({ $0 != newValue }) else { return }
         registrar.withMutation(of: self, keyPath: \.value) {
             _value.withLock { $0 = newValue }
@@ -180,24 +119,49 @@ private final class UserDefaultsObserver<Value: Equatable & Sendable>: NSObject,
     private let registrar = ObservationRegistrar()
 }
 
-extension UserDefaultsObserver.Converter where Value: RawRepresentable {
-    init() {
-        self.init { store, key in
-            guard let value = store.object(forKey: key) as? Value.RawValue else { return nil }
-            return Value(rawValue: value)
-        } write: { store, key, value in
-            store.set(value.rawValue, forKey: key)
-        }
+protocol DefaultsBridge {
+    associatedtype Value: Equatable & Sendable
+    static func read(_ store: UserDefaults, _ key: String) -> Value?
+    static func write(_ store: UserDefaults, _ key: String, _ value: Value)
+}
+
+enum NativeBridge<Value: Equatable & Sendable>: DefaultsBridge {
+    static func read(_ store: UserDefaults, _ key: String) -> Value? {
+        store.object(forKey: key) as? Value
+    }
+
+    static func write(_ store: UserDefaults, _ key: String, _ value: Value) {
+        store.set(value, forKey: key)
     }
 }
 
-extension UserDefaultsObserver.Converter {
-    init<R: RawRepresentable>(_ type: R.Type) where Value == R? {
-        self.init { store, key in
-            guard let value = store.object(forKey: key) as? R.RawValue else { return nil }
-            return R(rawValue: value)
-        } write: { store, key, value in
-            store.set(value?.rawValue, forKey: key)
-        }
+enum URLBridge: DefaultsBridge {
+    static func read(_ store: UserDefaults, _ key: String) -> URL? {
+        store.url(forKey: key)
+    }
+
+    static func write(_ store: UserDefaults, _ key: String, _ value: URL) {
+        store.set(value, forKey: key)
+    }
+}
+
+enum StringArrayBridge: DefaultsBridge {
+    static func read(_ store: UserDefaults, _ key: String) -> [String]? {
+        store.stringArray(forKey: key)
+    }
+
+    static func write(_ store: UserDefaults, _ key: String, _ value: [String]) {
+        store.set(value, forKey: key)
+    }
+}
+
+enum RawBridge<R: RawRepresentable & Equatable & Sendable>: DefaultsBridge {
+    static func read(_ store: UserDefaults, _ key: String) -> R? {
+        guard let value = store.object(forKey: key) as? R.RawValue else { return nil }
+        return R(rawValue: value)
+    }
+
+    static func write(_ store: UserDefaults, _ key: String, _ value: R) {
+        store.set(value.rawValue, forKey: key)
     }
 }
