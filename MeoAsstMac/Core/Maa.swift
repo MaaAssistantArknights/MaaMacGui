@@ -175,6 +175,10 @@ actor MAAHandle {
         }
     }
 
+    func releaseScreencap() -> Bool {
+        AsstReleaseScreencap(handle).isTrue
+    }
+
     func getImage() throws -> CGImage {
         let size = 1280 * 720 * 3
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
