@@ -68,6 +68,7 @@ actor MAAHandle {
     nonisolated let messages: AsyncStream<MaaMessage>
     private let continuation: AsyncStream<MaaMessage>.Continuation
     private var pendingCalls = [AsstAsyncCallId: CheckedContinuation<JSON, Error>]()
+    private var connecting = false
 
     init(options: MAAInstanceOptions = [:]) async throws {
         (messages, continuation) = AsyncStream<MaaMessage>.makeStream()
@@ -156,6 +157,8 @@ actor MAAHandle {
     }
 
     func connect(adbPath: String, address: String, profile: String) async throws {
+        connecting = true
+        defer { connecting = false }
         let info = try await waitFor(AsstAsyncConnect(handle, adbPath, address, profile, 0))
 
         guard try info["details"]["ret"] else {
@@ -176,7 +179,9 @@ actor MAAHandle {
     }
 
     func releaseScreencap() -> Bool {
-        AsstReleaseScreencap(handle).isTrue
+        // 连接过程会建立截图流，与释放冲突，因此连接期间跳过
+        guard !connecting else { return false }
+        return AsstReleaseScreencap(handle).isTrue
     }
 
     func getImage() throws -> CGImage {
