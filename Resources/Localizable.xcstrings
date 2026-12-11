@@ -3025,6 +3025,9 @@
     "不借" : {
 
     },
+    "不再提示" : {
+
+    },
     "不切换" : {
       "localizations" : {
         "ko" : {
@@ -3480,6 +3483,9 @@
         }
       }
     },
+    "兼容性提示" : {
+
+    },
     "内容" : {
 
     },
@@ -3798,6 +3804,22 @@
         }
       }
     },
+    "副手换人" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant change"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보조 인원 교체"
+          }
+        }
+      }
+    },
     "剿灭模式" : {
       "localizations" : {
         "ko" : {
@@ -3871,6 +3893,9 @@
 
     },
     "原始分辨率：" : {
+
+    },
+    "去设置…" : {
 
     },
     "双三次" : {
@@ -3971,6 +3996,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "주간 임무"
+          }
+        }
+      }
+    },
+    "回收站" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recycling Station"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "재활용 시설"
           }
         }
       }
@@ -5591,6 +5632,9 @@
       }
     },
     "缩放算法" : {
+
+    },
+    "自macOS 27.3起，PlayTools的部分截图方式可能失效。\n\n建议将“设置” > “连接设置” > “截图模式”切换为“系统屏幕捕捉”。" : {
 
     },
     "自动下载更新" : {
