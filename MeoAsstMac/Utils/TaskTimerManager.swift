@@ -31,10 +31,13 @@ import IOKit.pwr_mgt
     private init() {}
 
     func connectToModel(viewModel: MAAViewModel) {
+        guard self.viewModel !== viewModel else { return }
         self.viewModel = viewModel
 
-        viewModel.$status
-            .filter { $0 != .idle }
+        // A pending retry belongs to the original task list and idle period.
+        viewModel.$status.removeDuplicates()
+            .combineLatest(viewModel.$tasks.removeDuplicates())
+            .dropFirst()
             .sink { [weak self] _ in self?.cancelPendingRetry() }
             .store(in: &cancellables)
 
@@ -160,7 +163,6 @@ import IOKit.pwr_mgt
             guard timer.isValid, viewModel.status == .idle else { return }
             let nextAttempt = attempt + 1
             viewModel.logWarn("模拟器连接失败，\(Self.retryDelaySeconds) 秒后重试（第 \(nextAttempt)/\(Self.maxConnectionAttempts) 次连接）")
-            cancelPendingRetry()
             pendingRetry = (config.uniqueKey, Task { [weak self] in
                 try? await Task.sleep(for: .seconds(Self.retryDelaySeconds))
                 guard let self, !Task.isCancelled else { return }
