@@ -50,9 +50,11 @@ struct MiniGameView: View {
             case "MiniGame@PixelPaint@Begin":
                 PixelPaintView(params: $taskParams)
             case "StrongholdProtocol":
-                LazyVStack {
-                    Text(selectedGame.instructions)
-                    StrongholdProtocolSettingsView(params: $taskParams)
+                ScrollView {
+                    VStack {
+                        Text(selectedGame.instructions)
+                        StrongholdProtocolSettingsView(params: $taskParams)
+                    }
                 }
             default:
                 ScrollView {

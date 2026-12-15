@@ -3677,6 +3677,119 @@
         }
       }
     },
+    "刷三连（蚀刻章任务）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farm triples (medal mission)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三連稼ぎ（勲章任務）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트리플 파밍 (훈장 임무)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷三連（蝕刻章任務）"
+          }
+        }
+      }
+    },
+    "三连目标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Triple target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三連目標回数"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트리플 목표"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三連目標"
+          }
+        }
+      }
+    },
+
+    "升本费用上限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max upgrade cost"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昇級費用上限"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "상점 업그레이드 비용 상한"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "升級費用上限"
+          }
+        }
+      }
+    },
+    "优先购买同名干员，升本费用不超过上限时才升本。\n升本费用上限设为 -1 时不升本，设为 0 时只免费升本。\n失败局的三连也计入进度，达到目标后在本局结算时停止。\n三连目标设为 0 时不限次数。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prioritize duplicate operators and upgrade the shop only within the cost limit.\nSet the maximum upgrade cost to -1 to disable shop upgrades or 0 to allow only free upgrades.\nTriples from losses also count. MAA stops after the run that reaches the target.\nSet the triple target to 0 for unlimited triples."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同名のオペレーターを優先して購入し、費用が上限以下の場合のみショップを昇級します。\n昇級費用上限を -1 にすると昇級せず、0 にすると無料の場合のみ昇級します。\n敗北時の三連も集計し、目標に達した試合の終了時に停止します。\n三連目標回数を 0 にすると無制限になります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "같은 오퍼레이터를 우선 구매하고 비용이 상한 이하일 때만 상점을 업그레이드합니다.\n상점 업그레이드 비용 상한을 -1로 설정하면 업그레이드하지 않고 0으로 설정하면 무료일 때만 업그레이드합니다.\n패배해도 트리플이 집계되며 목표에 도달한 판이 끝나면 멈춥니다.\n트리플 목표를 0으로 설정하면 횟수 제한이 없습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "優先購買同名幹員，升級費用不超過上限時才升級商店。\n升級費用上限設為 -1 時不升級商店，設為 0 時僅允許免費升級。\n失敗局的三連也計入進度，達到目標後在本局結算時停止。\n三連目標設為 0 時不限次數。"
+          }
+        }
+      }
+    },
     "刷分（放生速通）" : {
 
     },
