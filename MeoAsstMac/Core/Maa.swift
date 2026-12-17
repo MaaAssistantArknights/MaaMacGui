@@ -15,6 +15,7 @@ private let logger = Logger(subsystem: "plus.maa.swift", category: "MAAHandle")
 
 actor MAAProvider {
     static let shared = MAAProvider()
+    static let version = String(cString: AsstGetVersion())
     private init() {}
 
     func loadResource(path: String) throws {
@@ -293,6 +294,27 @@ extension MAAResourceVersion {
 
 struct MAAStageActivity: Decodable, Hashable {
     let miniGame: [MiniGame]
+    let sideStoryStage: [String: SideStory]
+
+    private enum CodingKeys: CodingKey {
+        case miniGame, sideStoryStage
+    }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        miniGame = (try? data.decode([MiniGame].self, forKey: .miniGame)) ?? []
+        let groups = try? data.decode([String: Entry<SideStory>].self, forKey: .sideStoryStage)
+        sideStoryStage = groups?.compactMapValues(\.value) ?? [:]
+    }
+
+    // A malformed event or stage must not hide unrelated entries in the same feed.
+    struct Entry<T: Decodable & Hashable>: Decodable, Hashable {
+        let value: T?
+
+        init(from decoder: Decoder) throws {
+            value = try? T(from: decoder)
+        }
+    }
 
     struct MiniGame: Decodable, Hashable {
         let Display: String?
