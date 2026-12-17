@@ -79,9 +79,13 @@ import SwiftUI
     // MARK: - OTA Resources
 
     @Published private var stageActivities = [String: MAAStageActivity]()
+    @Published private(set) var activityItemNames = [String: String]()
+    private let activityPath = "gui/StageActivityV2.json"
+    private var lastActivityCheck: Date?
 
     var stageActivity: MAAStageActivity? {
-        stageActivities[clientChannel.rawValue]
+        let channel = clientChannel == .Bilibili ? MAAClientChannel.Official : clientChannel
+        return stageActivities[channel.rawValue]
     }
 
     // MARK: - Recognition
@@ -317,9 +321,14 @@ extension MAAViewModel {
     /// Fetches OTA resources for the specified channel.
     private func fetchOTAResource(channel: MAAClientChannel) async throws {
         let otaFetcher = OTAFetcher()
+        if stageActivities.isEmpty {
+            try? loadStageActivities(from: otaFetcher)
+        }
+        await updateActivityItemNames(for: channel)
+        lastActivityCheck = .now
         var files = [
             (path: "resource/tasks.json", name: "resource/tasks/tasks.json"),
-            (path: "gui/StageActivityV2.json", name: "gui/StageActivityV2.json"),
+            (path: activityPath, name: activityPath),
         ]
         if channel.isGlobal {
             files.append(
@@ -336,9 +345,38 @@ extension MAAViewModel {
             }
             try await group.waitForAll()
         }
-        let data = try otaFetcher.data(name: "gui/StageActivityV2.json")
-        let decoder = JSONDecoder()
-        stageActivities = try decoder.decode([String: MAAStageActivity].self, from: data)
+        try loadStageActivities(from: otaFetcher)
+    }
+
+    private func loadStageActivities(from fetcher: OTAFetcher) throws {
+        let data = try fetcher.data(name: activityPath)
+        stageActivities = try JSONDecoder().decode([String: MAAStageActivity].self, from: data)
+    }
+
+    // A channel change publishes before its localized resources have finished loading.
+    private func updateActivityItemNames(for channel: MAAClientChannel) async {
+        guard channel == clientChannel else { return }
+        let groups = stageActivity?.sideStoryStage.values
+        let drops = groups?.flatMap { $0.Stages.compactMap { $0.value?.Drop } } ?? []
+        let names = await MAAProvider.shared.itemNames(for: Set(drops.filter { Int($0) != nil }))
+        guard channel == clientChannel, !Task.isCancelled else { return }
+        activityItemNames = names
+    }
+
+    /// Refresh the picker in long-running sessions without reloading MaaCore during a task.
+    func refreshStageActivitiesIfNeeded() async {
+        guard let lastActivityCheck, Date.now.timeIntervalSince(lastActivityCheck) >= 3600 else { return }
+        self.lastActivityCheck = .now
+        let fetcher = OTAFetcher()
+        do {
+            try await fetcher.download(path: activityPath, name: activityPath)
+            try loadStageActivities(from: fetcher)
+            await updateActivityItemNames(for: clientChannel)
+        } catch {
+            if !Task.isCancelled {
+                logError("关卡数据获取失败: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Load resources from bundled, user, and remote resources.
@@ -370,6 +408,7 @@ extension MAAViewModel {
             try await fetchOTAResource(channel: channel)
             let cachedBaseURL = documentsDirectory.appendingPathComponent("cache")
             try await loadResource(url: cachedBaseURL, channel: channel)
+            await updateActivityItemNames(for: channel)
         } catch {
             logError("关卡数据获取失败: \(error.localizedDescription)")
         }
@@ -396,6 +435,7 @@ extension MAAViewModel {
     }
 
     private func updateChannel(channel: MAAClientChannel) {
+        activityItemNames = [:]
         for (index, task) in tasks.enumerated() {
             guard case .startup(var config) = task.task else {
                 continue

@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct FightSettingsView: View {
+    @EnvironmentObject private var viewModel: MAAViewModel
     @Binding var config: FightConfiguration
 
     @State private var useCustomStage = false
@@ -15,28 +16,14 @@ struct FightSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                HStack(spacing: 20) {
-                    if useCustomStage || stageNotListed {
-                        TextField("关卡名", text: $config.stage)
-                    } else {
-                        Picker("关卡选择", selection: $config.stage) {
-                            Text("当前/上次").tag("")
-                            Text("1-7").tag("1-7")
-                            Text("CE-6").tag("CE-6")
-                            Text("AP-5").tag("AP-5")
-                            Text("CA-5").tag("CA-5")
-                            Text("LS-6").tag("LS-6")
-                            Text("剿灭模式").tag("Annihilation")
-                        }
+            TimelineView(.everyMinute) { context in
+                let groups =
+                    viewModel.stageActivity?.activeStageGroups(
+                        at: context.date, version: MAAProvider.version, excluding: listedStages) ?? []
+                stageSelection(groups: groups)
+                    .task(id: context.date) {
+                        await viewModel.refreshStageActivitiesIfNeeded()
                     }
-                    Toggle("手动输入关卡名", isOn: isUsingCustomStage)
-                }
-                .animation(.default, value: config.stage)
-            }
-
-            if useCustomStage || stageNotListed {
-                Text("<无忧梦呓>请使用特殊关卡名，如AveMujica-8").foregroundStyle(.secondary)
             }
 
             Divider()
@@ -199,9 +186,51 @@ struct FightSettingsView: View {
         }
     }
 
-    private var isUsingCustomStage: Binding<Bool> {
+    private func stageSelection(groups: [MAAStageActivity.StageGroup]) -> some View {
+        let listed =
+            listedStages.contains(config.stage)
+            || groups.contains { group in
+                group.stages.contains { $0.Value == config.stage }
+            }
+        let manual = isUsingCustomStage(listed: listed)
+        return VStack(alignment: .leading) {
+            HStack(spacing: 20) {
+                if manual.wrappedValue {
+                    TextField("关卡名", text: $config.stage)
+                } else {
+                    Picker("关卡选择", selection: $config.stage) {
+                        Text("当前/上次").tag("")
+                        ForEach(groups) { group in
+                            Section {
+                                ForEach(group.stages, id: \.Value) { stage in
+                                    Text(verbatim: stage.label(itemNames: viewModel.activityItemNames))
+                                        .tag(stage.Value)
+                                }
+                            } header: {
+                                Text(verbatim: group.title)
+                            }
+                        }
+                        Text("1-7").tag("1-7")
+                        Text("CE-6").tag("CE-6")
+                        Text("AP-5").tag("AP-5")
+                        Text("CA-5").tag("CA-5")
+                        Text("LS-6").tag("LS-6")
+                        Text("剿灭模式").tag("Annihilation")
+                    }
+                }
+                Toggle("手动输入关卡名", isOn: manual)
+            }
+            .animation(.default, value: config.stage)
+
+            if manual.wrappedValue {
+                Text("<无忧梦呓>请使用特殊关卡名，如AveMujica-8").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func isUsingCustomStage(listed: Bool) -> Binding<Bool> {
         Binding {
-            useCustomStage || stageNotListed
+            useCustomStage || !listed
         } set: { newValue in
             if !newValue {
                 config.stage = ""
@@ -210,12 +239,12 @@ struct FightSettingsView: View {
         }
     }
 
-    private var stageNotListed: Bool { !listedStages.contains(config.stage) }
-    private let listedStages = ["", "1-7", "CE-6", "AP-5", "CA-5", "LS-6", "Annihilation"]
+    private let listedStages: Set<String> = ["", "1-7", "CE-6", "AP-5", "CA-5", "LS-6", "Annihilation"]
 }
 
 struct FightSettingsView_Previews: PreviewProvider {
     static var previews: some View {
         FightSettingsView(config: .constant(.init()))
+            .environmentObject(MAAViewModel())
     }
 }
