@@ -10,12 +10,50 @@ import Foundation
 import JBirdCore
 import MaaCore
 import OSLog
+import os
 
 private let logger = Logger(subsystem: "plus.maa.swift", category: "MAAHandle")
 
 actor MAAProvider {
     static let shared = MAAProvider()
     private init() {}
+
+    private static let coreTaskSupportCache = OSAllocatedUnfairLock(initialState: [MAATaskType: Bool]())
+
+    /// 通过临时 AsstHandle 探测当前链接的 MaaCore 是否注册了指定任务类型（无需新增 C API，兼容旧版 Core）。
+    nonisolated static func coreSupportsTask(
+        _ type: MAATaskType,
+        probeParams: String = #"{"enable":false}"#
+    ) -> Bool {
+        if let cached = coreTaskSupportCache.withLock({ $0[type] }) {
+            return cached
+        }
+        guard let probe = AsstCreate() else {
+            return false
+        }
+        defer { AsstDestroy(probe) }
+        let supported = AsstAppendTask(probe, type.rawValue, probeParams) != 0
+        coreTaskSupportCache.withLock { $0[type] = supported }
+        return supported
+    }
+
+    /// 检查用户 OTA 资源目录或内置资源目录中是否存在加工站囤货任务定义文件。
+    nonisolated static func hasWorkshopSynthesisResource() -> Bool {
+        let fm = FileManager.default
+        let candidates = [
+            fm.urls(for: .documentDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("resource/tasks/WorkshopSynthesis.json"),
+            Bundle.main.resourceURL?
+                .appendingPathComponent("resource/tasks/WorkshopSynthesis.json"),
+        ].compactMap { $0 }
+        return candidates.contains { fm.fileExists(atPath: $0.path) }
+    }
+
+    /// 动态检测当前 MaaCore 与资源是否均支持「加工站囤货」。
+    nonisolated static func isWorkshopSynthesisSupported() -> Bool {
+        coreSupportsTask(.WorkshopSynthesis, probeParams: #"{"enable":false,"items":[]}"#)
+            && hasWorkshopSynthesisResource()
+    }
 
     func loadResource(path: String) throws {
         guard AsstLoadResource(path).isTrue else {
@@ -156,6 +194,12 @@ actor MAAHandle {
         }
     }
 
+    func setTaskParams(id: Int32, params: String) throws {
+        guard AsstSetTaskParams(handle, id, params).isTrue else {
+            throw MaaCoreError.setTaskParamsFailed
+        }
+    }
+
     func connect(adbPath: String, address: String, profile: String) async throws {
         connecting = true
         defer { connecting = false }
@@ -228,6 +272,8 @@ enum MAATaskType: String {
     case ParadoxCopilot
     case Depot
     case OperBox
+    case UserDataUpdate
+    case WorkshopSynthesis
     case Reclamation
     case StrongholdProtocol
     case Custom
@@ -240,6 +286,7 @@ enum MaaCoreError: Error {
     case setUserDirectoryFailed
     case setInstanceOptionFailed
     case appendTaskFailed
+    case setTaskParamsFailed
     case startFailed
     case stopFailed
     case connectFailed

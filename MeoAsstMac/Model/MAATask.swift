@@ -18,6 +18,8 @@ enum MAATask: Codable, Equatable {
     case switchTheme(SwitchThemeConfiguration)
     case roguelike(RoguelikeConfiguration)
     case reclamation(ReclamationConfiguration)
+    case userDataUpdate(UserDataUpdateConfiguration)
+    case workshopSynthesis(WorkshopSynthesisConfiguration)
 }
 
 let defaultTaskConfigurations: [any MAATaskConfiguration] = [
@@ -30,6 +32,8 @@ let defaultTaskConfigurations: [any MAATaskConfiguration] = [
     SwitchThemeConfiguration(),
     RoguelikeConfiguration(),
     ReclamationConfiguration(),
+    UserDataUpdateConfiguration(),
+    WorkshopSynthesisConfiguration(),
     ClosedownConfiguration(),
 ]
 
@@ -70,6 +74,10 @@ extension MAATaskType: Codable, CustomStringConvertible {
             return String(localized: "视频识别")
         case .OperBox:
             return String(localized: "干员识别")
+        case .UserDataUpdate:
+            return String(localized: "更新数据")
+        case .WorkshopSynthesis:
+            return String(localized: "加工站囤货")
         case .Custom:
             return String(localized: "自定义")
         }
@@ -87,7 +95,7 @@ struct DailyTask: Codable, Equatable, Identifiable {
 extension DailyTask {
     init<T: MAATaskConfiguration>(config: T) {
         switch config.type {
-        case .Roguelike, .Reclamation:
+        case .Roguelike, .Reclamation, .UserDataUpdate, .WorkshopSynthesis:
             self.init(id: UUID(), task: config.projectedTask, enabled: false)
         default:
             self.init(id: UUID(), task: config.projectedTask, enabled: true)
@@ -117,6 +125,25 @@ extension Array where Element == DailyTask {
 
     mutating func remove(id: UUID) {
         removeAll { $0.id == id }
+    }
+
+    mutating func moveFiltered(
+        where predicate: (Element) -> Bool,
+        fromOffsets source: IndexSet,
+        toOffset destination: Int
+    ) {
+        let matchingIndices = indices.filter { predicate(self[$0]) }
+        let movingOriginalIndices = source.compactMap { $0 < matchingIndices.count ? matchingIndices[$0] : nil }
+        guard !movingOriginalIndices.isEmpty else { return }
+
+        let targetOriginalIndex: Int
+        if destination >= matchingIndices.count {
+            targetOriginalIndex = (matchingIndices.last ?? (count - 1)) + 1
+        } else {
+            targetOriginalIndex = matchingIndices[destination]
+        }
+
+        move(fromOffsets: IndexSet(movingOriginalIndices), toOffset: targetOriginalIndex)
     }
 }
 

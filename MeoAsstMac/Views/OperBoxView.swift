@@ -16,6 +16,14 @@ struct OperBoxView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("特别关注会影响干员识别准确率，如有特别关注干员识别错误请自行判断。").font(.headline)
+            if let syncTime = viewModel.lastOperBoxSyncTime {
+                HStack {
+                    Text("上次同步时间：\(syncTime.formatted(date: .numeric, time: .shortened))")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
             List {
                 Section {
                     ForEach(ownedOpers, id: \.id) { oper in

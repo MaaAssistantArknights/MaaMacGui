@@ -8,10 +8,16 @@
 import SwiftUI
 
 struct FightSettingsView: View {
+    @EnvironmentObject private var viewModel: MAAViewModel
+    @Environment(NewViewModel.self) private var newModel
+
     @Binding var config: FightConfiguration
+    var taskID: UUID? = nil
 
     @State private var useCustomStage = false
     @State private var dropItemList: [(name: String, id: String)] = []
+    @State private var rememberedDrop: (id: String, count: Int)?
+    @State private var rememberedCount = 5
 
     var body: some View {
         Form {
@@ -76,12 +82,37 @@ struct FightSettingsView: View {
                 } label: {
                     Toggle("指定材料", isOn: dropItemToggle)
                 }
+                .disabled(isSpecifiedInventoryLocked)
+
                 if dropItemToggle.wrappedValue {
+                    Picker("计算方式", selection: $config.is_inventory_target) {
+                        Text("刷取数量").tag(false)
+                        Text("目标库存").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(viewModel.status != .idle)
+
                     TextField(value: dropItemCount, format: .number) {
-                        Text("刷取数量")
+                        Text(config.is_inventory_target ? "目标库存" : "刷取数量")
+                    }
+                    .disabled(isSpecifiedInventoryLocked)
+
+                    if config.is_inventory_target {
+                        LabeledContent("库存") {
+                            Text(currentDropsInventoryText)
+                                .foregroundStyle(currentDropsInventoryCount == nil ? .secondary : .primary)
+                        }
+                        LabeledContent("刷取数量") {
+                            Text(effectiveDropsQuantityText)
+                                .foregroundStyle(effectiveDropsQuantity == nil ? .secondary : .primary)
+                        }
+                        Text("参考「实用工具-仓库材料」中保存的库存数据，只补到设定库存为止。可通过「更新数据」任务或「实用工具-仓库材料」同步库存。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
                 }
-            }.onAppear {
+            }
+            .onAppear {
                 do {
                     try FightConfiguration.initDropItems("zh-cn")
                 } catch let err {
@@ -90,7 +121,10 @@ struct FightSettingsView: View {
                 dropItemList = FightConfiguration.dropItems.map {
                     (name: $0.item.name, id: $0.id)
                 }
-                dropItem = config.drops?.first
+                syncRememberedDrop()
+            }
+            .onChange(of: taskID) {
+                syncRememberedDrop()
             }
 
             Divider()
@@ -150,39 +184,92 @@ struct FightSettingsView: View {
         }
     }
 
-    @State private var dropItem: (String, Int)? = nil {
-        didSet {
-            if dropItemToggle.wrappedValue {
-                config.drops =
-                    if let dropItem {
-                        [dropItem.0: dropItem.1]
-                    } else {
-                        nil
-                    }
-            }
+    private var isSpecifiedInventoryLocked: Bool {
+        config.is_inventory_target && viewModel.status != .idle
+    }
+
+    private var activeRuntimeState: NewViewModel.InventoryTargetRuntimeState? {
+        guard let taskID else { return nil }
+        return newModel.inventoryTargetRuntimeStates[taskID]
+    }
+
+    private var currentDropsInventoryCount: Int? {
+        guard let drop = config.specifiedDrop else { return nil }
+        if let runtimeState = activeRuntimeState, runtimeState.dropId == drop.id {
+            return runtimeState.startInventory
         }
+        guard let snapshot = newModel.depotSnapshot else { return nil }
+        return snapshot[drop.id] ?? 0
+    }
+
+    private var effectiveDropsQuantity: Int? {
+        guard let drop = config.specifiedDrop else { return nil }
+        if let runtimeState = activeRuntimeState, runtimeState.dropId == drop.id {
+            return runtimeState.effectiveQuantity
+        }
+        guard let currentInventory = currentDropsInventoryCount else { return nil }
+        return max(drop.count - currentInventory, 0)
+    }
+
+    private var currentDropsInventoryText: String {
+        currentDropsInventoryCount?.formatted(.number) ?? "--"
+    }
+
+    private var effectiveDropsQuantityText: String {
+        effectiveDropsQuantity?.formatted(.number) ?? "--"
+    }
+
+    private func syncRememberedDrop() {
+        if let entry = config.drops?.first {
+            rememberedDrop = (id: entry.key, count: max(entry.value, 1))
+            rememberedCount = max(entry.value, 1)
+        } else {
+            rememberedDrop = nil
+            rememberedCount = 5
+        }
+    }
+
+    private var currentDrop: (id: String, count: Int)? {
+        if let entry = config.drops?.first {
+            return (id: entry.key, count: entry.value)
+        }
+        return rememberedDrop
     }
 
     private var dropItemIdx: Binding<Int?> {
         Binding {
-            guard let id = dropItem?.0 else { return nil }
+            guard let id = currentDrop?.id else { return nil }
             return FightConfiguration.id2index[id]
         } set: {
-            dropItem =
-                if let idx = $0 {
-                    (dropItemList[idx].id, dropItemCount.wrappedValue)
-                } else {
-                    nil
+            if let idx = $0 {
+                let id = dropItemList[idx].id
+                let count = max(currentDrop?.count ?? rememberedCount, 1)
+                rememberedDrop = (id: id, count: count)
+                rememberedCount = count
+                if config.drops != nil {
+                    config.drops = [id: count]
                 }
+            } else {
+                rememberedDrop = nil
+                if config.drops != nil {
+                    config.drops = [:]
+                }
+            }
         }
     }
 
     private var dropItemCount: Binding<Int> {
         Binding {
-            dropItem?.1 ?? 5
+            currentDrop?.count ?? rememberedCount
         } set: {
-            guard dropItem != nil else { return }
-            dropItem!.1 = $0
+            let clamped = max($0, 1)
+            rememberedCount = clamped
+            if let id = currentDrop?.id {
+                rememberedDrop = (id: id, count: clamped)
+                if config.drops != nil {
+                    config.drops = [id: clamped]
+                }
+            }
         }
     }
 
@@ -190,12 +277,19 @@ struct FightSettingsView: View {
         Binding {
             config.drops != nil
         } set: {
-            config.drops =
-                if $0 {
-                    if let dropItem { [dropItem.0: dropItem.1] } else { nil }
+            if $0 {
+                if let rememberedDrop {
+                    config.drops = [rememberedDrop.id: max(rememberedDrop.count, 1)]
                 } else {
-                    nil
+                    config.drops = [:]
                 }
+            } else {
+                if let entry = config.drops?.first {
+                    rememberedDrop = (id: entry.key, count: max(entry.value, 1))
+                    rememberedCount = max(entry.value, 1)
+                }
+                config.drops = nil
+            }
         }
     }
 
@@ -216,6 +310,9 @@ struct FightSettingsView: View {
 
 struct FightSettingsView_Previews: PreviewProvider {
     static var previews: some View {
+        let viewModel = MAAViewModel()
         FightSettingsView(config: .constant(.init()))
+            .environmentObject(viewModel)
+            .environment(NewViewModel(parent: viewModel))
     }
 }

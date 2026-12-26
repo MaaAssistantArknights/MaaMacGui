@@ -16,6 +16,8 @@ struct MAADetail: View {
             switch sidebar {
             case .daily:
                 TaskDetail(id: selection.task)
+            case .schedule:
+                ScheduleDetail(section: $selection.schedule)
             case .copilot:
                 CopilotDetail()
             case .utility:

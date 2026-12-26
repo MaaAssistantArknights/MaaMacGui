@@ -12,32 +12,73 @@ struct TasksContent: View {
     @Binding var selection: UUID?
 
     var body: some View {
-        List(selection: $selection) {
-            ForEach($viewModel.tasks, id: \.id) { $task in
-                switch task.task {
-                case .startup(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .closedown(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .recruit(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .infrast(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .fight(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .mall(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .award(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .switchTheme(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .roguelike(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
-                case .reclamation(let config):
-                    TaskCell(id: task.id, config: config, enabled: $task.enabled)
+        VStack(spacing: 0) {
+            if viewModel.calendarSchedule.isEnabled {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let calendar = viewModel.clientChannel.calendar
+                    let todayKey = calendar.gameDateKey(for: context.date)
+                    let weekdayName = calendar.weekdaySymbol(for: todayKey)
+                    let resolved = viewModel.resolvedSchedule(for: todayKey)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar.badge.checkmark")
+                            .foregroundStyle(resolved.accentColor ?? Color.accentColor)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("日历排班已启用 · \(todayKey.month)/\(todayKey.day)（\(weekdayName)）")
+                                .font(.caption.weight(.medium))
+                            Text("今日执行：\(resolved.displayName)（\(resolved.sourceLabel)）")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background((resolved.accentColor ?? Color.accentColor).opacity(0.1))
+                }
+                Divider()
+            }
+
+            List(selection: $selection) {
+                ForEach($viewModel.tasks, id: \.id) { $task in
+                    if viewModel.isTaskSupported(task.task) {
+                        DailyTaskRowView(task: $task)
+                    }
+                }
+                .onMove(perform: moveTask)
+            }
+
+            Divider()
+
+            HStack {
+                switch viewModel.status {
+                case .pending:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("启动中…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                case .busy:
+                    Button(action: stop) {
+                        Label("停止当前任务", systemImage: "stop.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                case .idle:
+                    Button(action: startDefaultListOnly) {
+                        Label("单独运行此列表", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+                    .help("忽略日历排班，仅执行当前「一键长草」页面的任务列表")
                 }
             }
-            .onMove(perform: moveTask)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
         .onChange(of: selection, updateViewMode)
         .toolbar(content: listToolbar)
@@ -72,7 +113,7 @@ struct TasksContent: View {
                 Button(action: start) {
                     Label("开始", systemImage: "play.fill")
                 }
-                .help("开始")
+                .help(viewModel.calendarSchedule.isEnabled ? "按日历排班开始今日任务" : "开始")
             }
         }
     }
@@ -85,9 +126,15 @@ struct TasksContent: View {
         }
     }
 
+    private func startDefaultListOnly() {
+        Task {
+            await viewModel.tryStartTasks(ignoreCalendarSchedule: true)
+        }
+    }
+
     private func stop() {
         Task {
-            try await viewModel.stop()
+            try? await viewModel.stop()
         }
     }
 
@@ -107,7 +154,10 @@ struct TasksContent: View {
     }
 
     private func moveTask(from: IndexSet, to: Int) {
-        viewModel.tasks.move(fromOffsets: from, toOffset: to)
+        viewModel.tasks.moveFiltered(
+            where: { viewModel.isTaskSupported($0.task) },
+            fromOffsets: from,
+            toOffset: to)
     }
 
     private func selectLastTask(_ shouldSelect: Bool) {

@@ -67,6 +67,7 @@ struct SidebarView_Previews: PreviewProvider {
 enum SidebarEntry: Int, CaseIterable, Identifiable {
     var id: Self { self }
     case daily
+    case schedule
     case copilot
     case utility
 }
@@ -76,6 +77,8 @@ extension SidebarEntry: CustomStringConvertible {
         switch self {
         case .daily:
             return String(localized: "一键长草")
+        case .schedule:
+            return String(localized: "日历排班")
         case .copilot:
             return String(localized: "自动战斗")
         case .utility:
@@ -87,6 +90,8 @@ extension SidebarEntry: CustomStringConvertible {
         switch self {
         case .daily:
             return "cup.and.saucer"
+        case .schedule:
+            return "calendar"
         case .copilot:
             return "play.rectangle"
         case .utility:
