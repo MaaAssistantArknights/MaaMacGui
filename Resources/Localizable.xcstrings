@@ -94,6 +94,26 @@
         }
       }
     },
+    "点击关闭后仅关闭窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Running in Background When Window Closes"
+          }
+        }
+      }
+    },
+    "关闭窗口后保持 MAA 在后台运行以继续执行任务或定时排班，点击程序坞图标可重新打开窗口，使用 ⌘Q 彻底退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep MAA running in the background for active or scheduled tasks after closing the window. Click the Dock icon to reopen, or press ⌘Q to quit."
+          }
+        }
+      }
+    },
     "单独运行此列表" : {
       "localizations" : {
         "en" : {

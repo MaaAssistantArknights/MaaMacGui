@@ -4,7 +4,14 @@ struct SystemSettingsView: View {
     @EnvironmentObject private var viewModel: MAAViewModel
 
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: $viewModel.keepRunningAfterWindowClose) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("点击关闭后仅关闭窗口")
+                    Text("关闭窗口后保持 MAA 在后台运行以继续执行任务或定时排班，点击程序坞图标可重新打开窗口，使用 ⌘Q 彻底退出")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Toggle(isOn: $viewModel.preventSystemSleeping) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("阻止系统睡眠")

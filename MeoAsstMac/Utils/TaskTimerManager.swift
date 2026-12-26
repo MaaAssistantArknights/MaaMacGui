@@ -21,6 +21,8 @@ import Foundation
     private init() {}
 
     func connectToModel(viewModel: MAAViewModel) {
+        guard self.viewModel !== viewModel else { return }
+        cancellables.removeAll()
         self.viewModel = viewModel
 
         viewModel.$scheduledDailyTaskTimers

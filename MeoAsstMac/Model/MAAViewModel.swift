@@ -154,6 +154,10 @@ import SwiftUI
 
     @AppStorage("MAAUseWebGPU") var useWebGPU = false
 
+    @AppStorage("MAAKeepRunningAfterWindowClose") var keepRunningAfterWindowClose = false
+
+    private var isInitialized = false
+
     // MARK: - Initializer
 
     init() {
@@ -212,12 +216,14 @@ import SwiftUI
 
 extension MAAViewModel {
     func initialize() async throws {
+        guard !isInitialized else { return }
         status = .pending
         try await MAAProvider.shared.setUserDirectory(path: Self.userDirectory.path)
         if useWebGPU {
             try await MAAProvider.shared.setStaticOption(key: 2, value: "webgpu:0")
         }
         try await loadResource(channel: clientChannel)
+        isInitialized = true
         status = .idle
     }
 
