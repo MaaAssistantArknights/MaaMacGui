@@ -12,6 +12,14 @@ struct SystemSettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Toggle(isOn: $viewModel.allowDisplaySleep) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("任务期间允许显示器休眠")
+                    Text("仅适用于安卓模拟器。Mac 会保持唤醒，显示器可按系统设置休眠。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(viewModel.touchMode == .MacPlayTools || viewModel.status != .idle)
             Toggle(isOn: $viewModel.useWebGPU) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("使用WebGPU（实验功能）")

@@ -103,6 +103,10 @@ import SwiftUI
         didSet {
             guard touchMode != oldValue else { return }
             if touchMode == .MacPlayTools || oldValue == .MacPlayTools {
+                if allowDisplaySleep && status != .idle {
+                    disableAwake()
+                    switchAwakeGuard(status)
+                }
                 Task { try await loadResource(channel: clientChannel) }
             }
         }
@@ -131,6 +135,8 @@ import SwiftUI
             NotificationCenter.default.post(name: .MAAPreventSystemSleepingChanged, object: preventSystemSleeping)
         }
     }
+
+    @AppStorage("MAAAllowDisplaySleep") var allowDisplaySleep = false
 
     @AppStorage("MAAUseWebGPU") var useWebGPU = false
 
@@ -178,12 +184,12 @@ import SwiftUI
 extension MAAViewModel {
     func initialize() async throws {
         status = .pending
+        defer { handleEarlyReturn(backTo: .idle) }
         try await MAAProvider.shared.setUserDirectory(path: Self.userDirectory.path)
         if useWebGPU {
             try await MAAProvider.shared.setStaticOption(key: 2, value: "webgpu:0")
         }
         try await loadResource(channel: clientChannel)
-        status = .idle
     }
 
     func ensureHandle(requireConnect: Bool = true) async throws {
@@ -647,8 +653,12 @@ extension MAAViewModel {
     func switchAwakeGuard(_ newValue: Status) {
         switch newValue {
         case .busy, .pending:
-            wakeupSystem()
-            enableAwake()
+            // PlayCover needs an active display for capture, even when the Mac is awake.
+            let keepDisplayAwake = touchMode == .MacPlayTools || !allowDisplaySleep
+            if keepDisplayAwake {
+                wakeupSystem()
+            }
+            enableAwake(keepDisplayAwake: keepDisplayAwake)
         case .idle:
             disableAwake()
         }
@@ -666,13 +676,16 @@ extension MAAViewModel {
     }
 
     // keeps the system from sleeping during tasks
-    private func enableAwake() {
+    private func enableAwake(keepDisplayAwake: Bool) {
         guard awakeAssertionID == nil else { return }
         var assertionID: IOPMAssertionID = 0
-        let name = "MAA is running; sleep is diabled."
+        let name = "MAA is running tasks"
+        let assertionType = keepDisplayAwake
+            ? kIOPMAssertionTypeNoDisplaySleep
+            : kIOPMAssertionTypePreventUserIdleSystemSleep
         let properties =
             [
-                kIOPMAssertionTypeKey: kIOPMAssertionTypeNoDisplaySleep as CFString,
+                kIOPMAssertionTypeKey: assertionType as CFString,
                 kIOPMAssertionNameKey: name as CFString,
                 kIOPMAssertionLevelKey: UInt32(kIOPMAssertionLevelOn),
             ] as [String: Any]
