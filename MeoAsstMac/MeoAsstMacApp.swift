@@ -34,8 +34,8 @@ struct MeoAsstMacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        Window("MAA", id: "main") {
+            MainWindowHost(appDelegate: appDelegate)
                 .environmentObject(appViewModel)
                 .environment(newViewModel)
                 .onAppear {
@@ -93,8 +93,23 @@ final class MaaUpdaterDelegate: NSObject, SPUUpdaterDelegate {
     }
 }
 
+private struct MainWindowHost: View {
+    let appDelegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        ContentView()
+            .onAppear {
+                appDelegate.reopenMainWindow = {
+                    openWindow(id: "main")
+                }
+            }
+    }
+}
+
 private class AppDelegate: NSObject, NSApplicationDelegate {
     fileprivate var beforeTermination: (() async -> Void)?
+    fileprivate var reopenMainWindow: (() -> Void)?
     private var terminationTask: Task<Void, Never>?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -114,6 +129,13 @@ private class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        !UserDefaults.standard.bool(forKey: "MAAKeepRunningAfterWindowClose")
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            reopenMainWindow?()
+        }
+        return true
     }
 }

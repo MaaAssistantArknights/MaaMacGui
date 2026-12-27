@@ -50,7 +50,7 @@ extension Decodable {
 // MARK: - Process Message
 
 extension MAAViewModel {
-    func processMessage(_ message: MaaMessage) {
+    func processMessage(_ message: MaaMessage) async {
         switch message.code {
         case .InternalError:
             // WPF retains this callback but currently performs no operation.
@@ -74,10 +74,10 @@ extension MAAViewModel {
             break
 
         case .AllTasksCompleted, .TaskChainError ... .TaskChainStopped:
-            processTaskChainMessage(message)
+            await processTaskChainMessage(message)
 
         case .SubTaskError ... .SubTaskExtraInfo:
-            processSubTaskMessage(message)
+            await processSubTaskMessage(message)
 
         case .SubTaskStopped:
             // Currently not emitted by Core.
@@ -270,7 +270,7 @@ private struct TaskChainMessage {
 }
 
 extension MAAViewModel {
-    private func processTaskChainMessage(_ message: MaaMessage) {
+    private func processTaskChainMessage(_ message: MaaMessage) async {
         if message.code == .AllTasksCompleted {
             // TODO: (LogCard) Update the all-tasks-completed log card.
             // TODO: (Notification) Show the all-tasks-completed notification.
@@ -347,9 +347,7 @@ extension MAAViewModel {
 
         switch message.code {
         case .TaskChainStopped:
-            if let id = taskID(coreID: info.taskid) {
-                taskStatus[id] = .cancel
-            }
+            updateTaskStatus(coreID: info.taskid, status: .cancel)
 
         case .TaskChainError:
             // TODO: (LogCard) Update the task-error log card.
@@ -358,9 +356,7 @@ extension MAAViewModel {
             // TODO: (Notification) Show the task-error notification.
             // TODO: (ExternalNotification) Send the task-error event.
             // TODO: (Achievement) Record Copilot task errors.
-            if let id = taskID(coreID: info.taskid) {
-                taskStatus[id] = .failure
-            }
+            updateTaskStatus(coreID: info.taskid, status: .failure)
             let error: String? = try? message.details["details"]["error"]
             if error == "OutOfMemory" {
                 logError(.outOfMemoryError(name: taskchainName))
@@ -370,20 +366,26 @@ extension MAAViewModel {
             if isCopilot {
                 logError(.combatError)
             }
+            if info.taskchain == "Depot" {
+                await refreshUpcomingInventoryTargetFightTasks()
+            }
 
         case .TaskChainStart:
             // macOS task items do not currently support custom display names.
             // TODO: (ViewState) Switch the overlay log source for Copilot and daily tasks.
-            if let id = taskID(coreID: info.taskid) {
-                taskStatus[id] = .running
-            }
+            updateTaskStatus(coreID: info.taskid, status: .running)
             logTrace(.startTask(name: taskchainName))
+            if info.taskchain == "Fight" {
+                await onFightTaskStart(coreID: info.taskid)
+            } else if info.taskchain == "WorkshopSynthesis" {
+                await onWorkshopSynthesisStart(coreID: info.taskid)
+            }
 
         case .TaskChainCompleted:
             // TODO: (Achievement) Mirror WPF task-completion achievement progress.
             if info.taskchain == "Infrast" {
                 if let id = taskID(coreID: info.taskid),
-                    let task = tasks[id],
+                    let task = activeDailyTask(for: id),
                     case .infrast(let config) = task,
                     config.mode == .custom,
                     let plan = try? MAAInfrast(path: config.filename),
@@ -396,7 +398,7 @@ extension MAAViewModel {
                     }
                     var newConfig = config
                     newConfig.plan_index = (config.plan_index + 1) % plan.plans.count
-                    tasks[id] = .infrast(newConfig)
+                    updateActiveDailyTask(.infrast(newConfig), for: id)
                     let nextPlan = plan.plans[newConfig.plan_index]
                     if let name = nextPlan.name, !name.isEmpty {
                         logInfo(verbatim: name)
@@ -413,13 +415,14 @@ extension MAAViewModel {
                     }
                 }
             }
-            if let id = taskID(coreID: info.taskid) {
-                taskStatus[id] = .success
-            }
+            updateTaskStatus(coreID: info.taskid, status: .success)
             if info.taskchain == "Fight", let report = logStore?.sanityReport {
                 logTrace(.completeTaskWithSanity(name: taskchainName, cur: report.current, max: report.maximum))
             } else {
                 logTrace(.completeTask(name: taskchainName))
+            }
+            if info.taskchain == "Depot" {
+                await refreshUpcomingInventoryTargetFightTasks()
             }
 
         case .TaskChainExtraInfo:
@@ -440,7 +443,7 @@ extension MAAViewModel {
 // MARK: - Process SubTask
 
 extension MAAViewModel {
-    private func processSubTaskMessage(_ message: MaaMessage) {
+    private func processSubTaskMessage(_ message: MaaMessage) async {
         switch message.code {
         case .SubTaskError:
             processSubTaskError(message.details)
@@ -452,7 +455,7 @@ extension MAAViewModel {
             processSubTaskCompleted(message.details)
 
         case .SubTaskExtraInfo:
-            processSubTaskExtraInfo(message.details)
+            await processSubTaskExtraInfo(message.details)
 
         default:
             break
@@ -513,6 +516,14 @@ extension MAAViewModel {
 
         case "RecognizeDrops":
             logError(.dropRecognitionError)
+
+        case "DepotRecognitionTask":
+            if info.what == "DepotTemplateLoadError", let payload = info.details,
+                let itemIDs: [String] = try? payload["item_ids"]
+            {
+                let ids = itemIDs.filter { !$0.isEmpty }.joined(separator: ", ")
+                logError("仓库识别模板加载失败（\(ids)），已停止识别。")
+            }
 
         case "ReportToPenguinStats":
             if case .fight(let config) = dailyTask(coreID: info.taskid), config.stage == "Annihilation" {
@@ -778,18 +789,18 @@ extension MAAViewModel {
             case "StageDrops-Stars-3":
                 // TODO: (Achievement) Record completed credit fights.
                 if let id = taskID(coreID: info.taskid),
-                    case .mall(var config) = tasks[id]
+                    case .mall(var config) = activeDailyTask(for: id)
                 {
                     config.creditFightDate = .now
-                    tasks[id] = .mall(config)
+                    updateActiveDailyTask(.mall(config), for: id)
                 }
                 logInfo(.completeTask(name: L(.creditFight)))
             case "VisitLimited":
                 if let id = taskID(coreID: info.taskid),
-                    case .mall(var config) = tasks[id]
+                    case .mall(var config) = activeDailyTask(for: id)
                 {
                     config.friendVisitDate = .now
-                    tasks[id] = .mall(config)
+                    updateActiveDailyTask(.mall(config), for: id)
                 }
                 logInfo(.completeTask(name: L(.visiting)))
             case "VisitNextBlack":
@@ -817,6 +828,7 @@ private struct SubTaskExtraInfoMessage {
 
 @JSONRepresentable
 private struct StageDropItemDetails {
+    let itemId: String?
     let itemName: String
     let quantity: Int
     let addQuantity: Int
@@ -928,7 +940,7 @@ private let sanityReportTimeParser = Date.ParseStrategy(
     timeZone: .current)
 
 extension MAAViewModel {
-    private func processSubTaskExtraInfo(_ details: JSON) {
+    private func processSubTaskExtraInfo(_ details: JSON) async {
         guard let info = SubTaskExtraInfoMessage(json: details, context: "SubTaskExtraInfo") else {
             return
         }
@@ -939,12 +951,18 @@ extension MAAViewModel {
             break
 
         case "Depot":
-            // TODO: (Persistence) Persist Depot recognition results and synchronization metadata.
-            logStore?.setDepot(.init(json: info.details, context: "Depot"))
+            if let parsed = MAADepot(json: info.details, context: "Depot") {
+                if logStore?.updateDepot(parsed, updateSyncTime: true) == false {
+                    logWarn("识别结果为空，已保留原有库存数据")
+                } else if parsed.done {
+                    await refreshUpcomingInventoryTargetFightTasks()
+                }
+            }
 
         case "OperBox":
-            // TODO: (Persistence) Persist OperBox recognition results and synchronization metadata.
-            logStore?.setOperBox(.init(json: info.details, context: "OperBox"))
+            if let parsed = MAAOperBox(json: info.details, context: "OperBox") {
+                logStore?.updateOperBox(parsed, updateSyncTime: true)
+            }
 
         default:
             break
@@ -954,7 +972,6 @@ extension MAAViewModel {
         case "StageDrops":
             // TODO: (Tooltip) Show recognized drop details.
             // TODO: (LogCard) Update the stage-drop log card.
-            // TODO: (DataSync) Merge recognized drops into Depot data.
             // TODO: (Achievement) Record sanity-spending progress.
             guard let dropInfo = StageDropsDetails(json: info.details, context: "StageDrops") else {
                 return
@@ -981,6 +998,16 @@ extension MAAViewModel {
             let extras = extraInfo.map(L).joined(separator: "\n")
             let extraLine = extraInfo.isEmpty ? "" : "\n\(extras)"
             logTrace(.totalDrop(code: stageCode, drops: dropText, extras: extraLine))
+
+            let mergedDrops: [(itemId: String, addQuantity: Int)] = dropInfo.stats.compactMap { item in
+                guard item.addQuantity > 0 else { return nil }
+                let id = item.itemName == "furni" ? "3401" : (item.itemId ?? "")
+                guard !id.isEmpty else { return nil }
+                return (itemId: id, addQuantity: item.addQuantity)
+            }
+            if logStore?.mergeDepotDrops(mergedDrops) == true {
+                await refreshUpcomingInventoryTargetFightTasks()
+            }
 
         case "EnterFacility":
             // TODO: (LogCard) Start a new infrastructure-room log card section.
@@ -1505,6 +1532,64 @@ extension MAAViewModel {
             // There is no plan to re-run Material Synthesis currently.
             break
 
+        case "WorkshopSynthesisStart":
+            let op: String = (try? info.details["operator"]) ?? "年"
+            let total: Int = (try? info.details["total_targets"]) ?? 0
+            logInfo("开始加工站囤货（干员：\(op)，待合成 \(total) 种材料）")
+
+        case "WorkshopSynthesisCrafted":
+            let itemId: String = (try? info.details["item_id"]) ?? ""
+            let itemName: String = (try? info.details["item_name"]) ?? itemId
+            let count: Int = (try? info.details["count"]) ?? 1
+            let craftedTotal: Int = (try? info.details["crafted_total"]) ?? count
+            let targetCount: Int = (try? info.details["target_count"]) ?? count
+            logInfo("加工完成：\(itemName) +\(count)（\(craftedTotal)/\(targetCount)）")
+            if !itemId.isEmpty {
+                let formula = WorkshopSynthesisConfiguration.formula(for: itemId)
+                if logStore?.applyCraftedItem(itemId: itemId, count: count, formula: formula) == true {
+                    await refreshUpcomingInventoryTargetFightTasks()
+                }
+            }
+
+        case "WorkshopSynthesisSkipped":
+            let itemId: String = (try? info.details["item_id"]) ?? ""
+            let itemName: String = (try? info.details["item_name"]) ?? itemId
+            let reason: String = (try? info.details["reason"]) ?? ""
+            switch reason {
+            case "insufficient_ingredients":
+                logTrace("跳过 \(itemName)：下级原料不足")
+            case "mood_exhausted":
+                logInfo("\(itemName) 暂停：干员心情不足（超负荷加工）")
+            case "recipe_not_found":
+                logWarn("跳过 \(itemName)：加工站列表中未找到配方")
+            default:
+                logTrace("跳过 \(itemName)")
+            }
+
+        case "WorkshopSynthesisFiammetta":
+            let target: String = (try? info.details["target"]) ?? "年"
+            let status: String = (try? info.details["status"]) ?? ""
+            switch status {
+            case "started":
+                logInfo("正在使用菲亚梅塔为「\(target)」恢复疲劳…")
+            case "completed":
+                logInfo("菲亚梅塔已为「\(target)」恢复疲劳，继续加工")
+            default:
+                logWarn("菲亚梅塔未能为「\(target)」恢复疲劳，结束加工")
+            }
+
+        case "WorkshopSynthesisCompleted":
+            let craftedTotal: Int = (try? info.details["crafted_total"]) ?? 0
+            let reason: String = (try? info.details["reason"]) ?? ""
+            switch reason {
+            case "mood_exhausted":
+                logInfo("加工站囤货结束：共合成 \(craftedTotal) 件（干员疲劳耗尽）")
+            case "no_craftable_items":
+                logInfo("加工站囤货结束：无需合成")
+            default:
+                logInfo("加工站囤货完成：共合成 \(craftedTotal) 件")
+            }
+
         case "PixelPaintProgress":
             // TODO: (LogStyle) Apply the current palette color to progress logs.
             let done: Int = (try? info.details["done"]) ?? 0
@@ -1638,7 +1723,7 @@ extension MAAViewModel {
 
     func dailyTask(coreID: Int32?) -> MAATask? {
         guard let id = taskID(coreID: coreID) else { return nil }
-        return tasks[id]
+        return activeDailyTask(for: id)
     }
 
     private func taskID(coreID: Int32?) -> UUID? {

@@ -53,6 +53,10 @@ extension MAAHandle {
             return try appendTask(config: config)
         case .reclamation(let config):
             return try appendTask(config: config)
+        case .userDataUpdate:
+            throw MaaCoreError.appendTaskFailed
+        case .workshopSynthesis(let config):
+            return try appendTask(config: config)
         }
     }
 

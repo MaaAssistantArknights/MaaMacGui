@@ -120,6 +120,15 @@
 		92F78D4D2A0A7B2E00999BD0 /* TaskTimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F78D4C2A0A7B2E00999BD0 /* TaskTimerView.swift */; };
 		92F78D4F2A0B361C00999BD0 /* TaskTimerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F78D4E2A0B361C00999BD0 /* TaskTimerManager.swift */; };
 		9BC2EEB32E3F188D0039C4DB /* MiniGameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BC2EEB22E3F188D0039C4DB /* MiniGameView.swift */; };
+		A1F3C8E12F9A401100D4B701 /* UserDataUpdateConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8E22F9A401100D4B701 /* UserDataUpdateConfiguration.swift */; };
+		A1F3C8E32F9A401100D4B701 /* UserDataUpdateSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8E42F9A401100D4B701 /* UserDataUpdateSettingsView.swift */; };
+		A1F3C8E52F9A401100D4B701 /* CalendarSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8E62F9A401100D4B701 /* CalendarSchedule.swift */; };
+		A1F3C8E72F9A401100D4B701 /* ScheduleTaskEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8E82F9A401100D4B701 /* ScheduleTaskEditorView.swift */; };
+		A1F3C8E92F9A401100D4B701 /* CalendarScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8EA2F9A401100D4B701 /* CalendarScheduleView.swift */; };
+		A1F3C8EB2F9A401100D4B701 /* ScheduleContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8EC2F9A401100D4B701 /* ScheduleContent.swift */; };
+		A1F3C8ED2F9A401100D4B701 /* ScheduleDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8EE2F9A401100D4B701 /* ScheduleDetail.swift */; };
+		A1F3C8EF2F9A401100D4B701 /* WorkshopSynthesisConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8F02F9A401100D4B701 /* WorkshopSynthesisConfiguration.swift */; };
+		A1F3C8F12F9A401100D4B701 /* WorkshopSynthesisSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F3C8F22F9A401100D4B701 /* WorkshopSynthesisSettingsView.swift */; };
 		AEA8E3A02E77003F00355D84 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = AEA8E39F2E77003F00355D84 /* AppIcon.icon */; };
 		B2F78243EABE3F6910568B94 /* SwitchThemeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 714ED6EEFCEED065D64918F3 /* SwitchThemeSettingsView.swift */; };
 /* End PBXBuildFile section */
@@ -156,6 +165,15 @@
 
 /* Begin PBXFileReference section */
 		2EB6BA32DAB8DA18E4B8B297 /* SwitchThemeConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchThemeConfiguration.swift; sourceTree = "<group>"; };
+		A1F3C8E22F9A401100D4B701 /* UserDataUpdateConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDataUpdateConfiguration.swift; sourceTree = "<group>"; };
+		A1F3C8E42F9A401100D4B701 /* UserDataUpdateSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDataUpdateSettingsView.swift; sourceTree = "<group>"; };
+		A1F3C8E62F9A401100D4B701 /* CalendarSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSchedule.swift; sourceTree = "<group>"; };
+		A1F3C8E82F9A401100D4B701 /* ScheduleTaskEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleTaskEditorView.swift; sourceTree = "<group>"; };
+		A1F3C8EA2F9A401100D4B701 /* CalendarScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarScheduleView.swift; sourceTree = "<group>"; };
+		A1F3C8EC2F9A401100D4B701 /* ScheduleContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleContent.swift; sourceTree = "<group>"; };
+		A1F3C8EE2F9A401100D4B701 /* ScheduleDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleDetail.swift; sourceTree = "<group>"; };
+		A1F3C8F02F9A401100D4B701 /* WorkshopSynthesisConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopSynthesisConfiguration.swift; sourceTree = "<group>"; };
+		A1F3C8F22F9A401100D4B701 /* WorkshopSynthesisSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopSynthesisSettingsView.swift; sourceTree = "<group>"; };
 		714ED6EEFCEED065D64918F3 /* SwitchThemeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchThemeSettingsView.swift; sourceTree = "<group>"; };
 		73E79DFED4846D03780097D7 /* DailyStageTipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyStageTipView.swift; sourceTree = "<group>"; };
 		830272A530A0F8D000027D4B /* Dawn.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Dawn.xcframework; path = ../../build/Dawn.xcframework; sourceTree = "<group>"; };
@@ -319,6 +337,8 @@
 				8341194F29EC249E00044F45 /* RoguelikeConfiguration.swift */,
 				8341195429EC55C600044F45 /* CopilotConfiguration.swift */,
 				832985AF29EEF483009F7ED5 /* ReclamationConfiguration.swift */,
+				A1F3C8E22F9A401100D4B701 /* UserDataUpdateConfiguration.swift */,
+				A1F3C8F02F9A401100D4B701 /* WorkshopSynthesisConfiguration.swift */,
 				83782A2A2CFFAF2900A32BDD /* LegacyConfigurations.swift */,
 			);
 			path = "Task Configurations";
@@ -336,6 +356,8 @@
 				714ED6EEFCEED065D64918F3 /* SwitchThemeSettingsView.swift */,
 				83D3283828F3048E00018D10 /* RoguelikeSettingsView.swift */,
 				83264A2529EBC9C10074E33A /* ReclamationSettingsView.swift */,
+				A1F3C8E42F9A401100D4B701 /* UserDataUpdateSettingsView.swift */,
+				A1F3C8F22F9A401100D4B701 /* WorkshopSynthesisSettingsView.swift */,
 				83B1F29730B2154D00B4A046 /* StrongholdProtocolSettingsView.swift */,
 			);
 			path = "Configuration Views";
@@ -367,6 +389,8 @@
 				83661E2B29F77CFF007793CA /* VideoRecogView.swift */,
 				838FF82629FDD0F9000566A0 /* GachaView.swift */,
 				92F78D4C2A0A7B2E00999BD0 /* TaskTimerView.swift */,
+				A1F3C8E82F9A401100D4B701 /* ScheduleTaskEditorView.swift */,
+				A1F3C8EA2F9A401100D4B701 /* CalendarScheduleView.swift */,
 				8347B5A72CDF85A000AEB627 /* ResourceUpdateView.swift */,
 				83985BC13026055400D2A789 /* FileTreeView.swift */,
 				831597113028DF98008C7EDF /* CapsulePicker.swift */,
@@ -401,6 +425,8 @@
 				832985BA29EFA26D009F7ED5 /* TaskDetail.swift */,
 				8329858929ED121A009F7ED5 /* CopilotDetail.swift */,
 				832985C029EFB665009F7ED5 /* UtilityDetail.swift */,
+				A1F3C8EC2F9A401100D4B701 /* ScheduleContent.swift */,
+				A1F3C8EE2F9A401100D4B701 /* ScheduleDetail.swift */,
 			);
 			path = Navigation;
 			sourceTree = "<group>";
@@ -493,6 +519,7 @@
 				831100C33026440D00554899 /* NewViewModel.swift */,
 				836E997630534A200082748D /* StageActivity.swift */,
 				836E9974305338150082748D /* FightStage.swift */,
+				A1F3C8E62F9A401100D4B701 /* CalendarSchedule.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -704,6 +731,15 @@
 				8315B0BD290E48F300AE7FDC /* StartupSettingsView.swift in Sources */,
 				83264A3529EBEE8D0074E33A /* AwardConfiguration.swift in Sources */,
 				225274591F2173E6A21B54F0 /* SwitchThemeConfiguration.swift in Sources */,
+				A1F3C8E12F9A401100D4B701 /* UserDataUpdateConfiguration.swift in Sources */,
+				A1F3C8E32F9A401100D4B701 /* UserDataUpdateSettingsView.swift in Sources */,
+				A1F3C8E52F9A401100D4B701 /* CalendarSchedule.swift in Sources */,
+				A1F3C8E72F9A401100D4B701 /* ScheduleTaskEditorView.swift in Sources */,
+				A1F3C8E92F9A401100D4B701 /* CalendarScheduleView.swift in Sources */,
+				A1F3C8EB2F9A401100D4B701 /* ScheduleContent.swift in Sources */,
+				A1F3C8ED2F9A401100D4B701 /* ScheduleDetail.swift in Sources */,
+				A1F3C8EF2F9A401100D4B701 /* WorkshopSynthesisConfiguration.swift in Sources */,
+				A1F3C8F12F9A401100D4B701 /* WorkshopSynthesisSettingsView.swift in Sources */,
 				831100C43026440D00554899 /* NewViewModel.swift in Sources */,
 				832985BD29EFA43B009F7ED5 /* MAADetail.swift in Sources */,
 				83264A2D29EBEDD80074E33A /* FightConfiguration.swift in Sources */,

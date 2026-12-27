@@ -64,3 +64,39 @@ extension MAAOperBox.OwnedOper {
         }
     }
 }
+
+// MARK: - Persistence
+
+extension MAAOperBox {
+    static func load(from url: URL) -> (operBox: MAAOperBox, syncTime: Date?)? {
+        guard let data = try? Data(contentsOf: url),
+            let json = try? JSON(data),
+            let operBox = try? MAAOperBox(json: json)
+        else {
+            return nil
+        }
+        let syncTime: Date?
+        if let syncTimeStr: String = try? json["syncTime"] {
+            syncTime = MAADepot.parseISO8601Date(syncTimeStr)
+        } else {
+            syncTime = nil
+        }
+        return (operBox, syncTime)
+    }
+
+    func save(to url: URL, syncTime: Date?) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let json = JSON {
+            "done" => done
+            "all_opers" => all_opers
+            "own_opers" => own_opers
+            if let syncTime {
+                "syncTime" => MAADepot.formatISO8601Date(syncTime)
+            }
+        }
+        let data = try json.serialize()
+        try data.write(to: url, options: .atomic)
+    }
+}

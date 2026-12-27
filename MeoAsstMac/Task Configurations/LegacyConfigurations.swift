@@ -95,6 +95,7 @@ extension FightConfiguration {
         self.times = config.times
         self.series = config.series
         self.drops = config.drops
+        self.is_inventory_target = false
         self.report_to_penguin = config.report_to_penguin
         self.penguin_id = config.penguin_id
         self.server = config.server

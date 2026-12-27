@@ -46,6 +46,26 @@ import SwiftUI
     @Published var tasks = [DailyTask]()
     @Published var taskIDMap: [Int32: UUID] = [:]
     @Published var newTaskAdded = false
+    @Published var calendarSchedule = CalendarSchedule()
+    /// 在 `AsstLoadResource` 完成后通过 `refreshCapabilities()` 动态探测更新。
+    @Published private(set) var isWorkshopSynthesisSupported = false
+    private var taskCoreIDs: [UUID: [Int32]] = [:]
+    private var coreTaskStatus: [Int32: TaskStatus] = [:]
+    private var queuedInventoryTargetFightCoreIDs: [Int32] = []
+    private var loggedInventoryTargetFightCoreIDs: Set<Int32> = []
+    private var queuedWorkshopSynthesisCoreIDs: [Int32] = []
+
+    enum ActiveRunSource: Equatable {
+        case defaultTasks
+        case calendarPlan(UUID)
+        case calendarDateCustom(GameDateKey)
+    }
+
+    private var activeRunSource: ActiveRunSource = .defaultTasks
+
+    var calendarScheduleURL: URL {
+        Self.userDirectory.appendingPathComponent("CalendarSchedule.plist", isDirectory: false)
+    }
 
     enum TaskStatus: Equatable {
         case cancel
@@ -134,6 +154,10 @@ import SwiftUI
 
     @AppStorage("MAAUseWebGPU") var useWebGPU = false
 
+    @AppStorage("MAAKeepRunningAfterWindowClose") var keepRunningAfterWindowClose = false
+
+    private var isInitialized = false
+
     // MARK: - Initializer
 
     init() {
@@ -160,10 +184,25 @@ import SwiftUI
             }
         }
 
+        if let scheduleData = try? Data(contentsOf: calendarScheduleURL),
+            let savedSchedule = try? PropertyListDecoder().decode(CalendarSchedule.self, from: scheduleData)
+        {
+            calendarSchedule = savedSchedule
+        }
+
         $tasks.sink(receiveValue: writeBack).store(in: &cancellables)
+        $calendarSchedule
+            .dropFirst()
+            .sink(receiveValue: writeBackCalendarSchedule)
+            .store(in: &cancellables)
         $status.sink(receiveValue: switchAwakeGuard).store(in: &cancellables)
 
         initScheduledDailyTaskTimer()
+    }
+
+    private func writeBackCalendarSchedule(_ newValue: CalendarSchedule) {
+        let data = try? PropertyListEncoder().encode(newValue)
+        try? data?.write(to: calendarScheduleURL, options: .atomic)
     }
 
     deinit {
@@ -177,12 +216,14 @@ import SwiftUI
 
 extension MAAViewModel {
     func initialize() async throws {
+        guard !isInitialized else { return }
         status = .pending
         try await MAAProvider.shared.setUserDirectory(path: Self.userDirectory.path)
         if useWebGPU {
             try await MAAProvider.shared.setStaticOption(key: 2, value: "webgpu:0")
         }
         try await loadResource(channel: clientChannel)
+        isInitialized = true
         status = .idle
     }
 
@@ -195,7 +236,7 @@ extension MAAViewModel {
             let messages = handle.messages
             messageTask = Task { [weak self, messages] in
                 for await message in messages {
-                    self?.processMessage(message)
+                    await self?.processMessage(message)
                 }
             }
         } else {
@@ -209,7 +250,13 @@ extension MAAViewModel {
 
         logStore?.clearLogs()
         taskIDMap.removeAll()
+        taskCoreIDs.removeAll()
+        coreTaskStatus.removeAll()
         taskStatus.removeAll()
+        queuedInventoryTargetFightCoreIDs.removeAll()
+        loggedInventoryTargetFightCoreIDs.removeAll()
+        queuedWorkshopSynthesisCoreIDs.removeAll()
+        logStore?.clearInventoryTargetRuntimeStates()
 
         guard requireConnect else { return }
 
@@ -257,7 +304,11 @@ extension MAAViewModel {
         status = .idle
         medicineUsedTimes = 0
         expiringMedicineUsedTimes = 0
+        queuedInventoryTargetFightCoreIDs.removeAll()
+        loggedInventoryTargetFightCoreIDs.removeAll()
+        queuedWorkshopSynthesisCoreIDs.removeAll()
 
+        logStore?.clearInventoryTargetRuntimeStates()
         logStore?.screencapCost = nil
         logStore?.lastScreencapWarningLevel = 0
         logStore?.hasPrintedFPSHighTip = false
@@ -280,6 +331,33 @@ extension MAAViewModel {
     func reloadResources(channel: MAAClientChannel) async throws {
         let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         try await loadResource(url: documentsDirectory, channel: channel)
+        refreshCapabilities()
+    }
+
+    func refreshCapabilities() {
+        isWorkshopSynthesisSupported = MAAProvider.isWorkshopSynthesisSupported()
+    }
+
+    func isTaskSupported(_ task: MAATask) -> Bool {
+        switch task {
+        case .workshopSynthesis:
+            return isWorkshopSynthesisSupported
+        default:
+            return true
+        }
+    }
+
+    func isTaskTypeSupported(_ type: MAATaskType) -> Bool {
+        switch type {
+        case .WorkshopSynthesis:
+            return isWorkshopSynthesisSupported
+        default:
+            return true
+        }
+    }
+
+    var availableTaskConfigurations: [any MAATaskConfiguration] {
+        defaultTaskConfigurations.filter { isTaskTypeSupported($0.type) }
     }
 
     /// Load base resources and channel-specific resources.
@@ -347,6 +425,7 @@ extension MAAViewModel {
     private func loadResource(channel: MAAClientChannel) async throws {
         let (preferUser, currentResourceVersion) = try resourceChannel.version()
         try await loadResource(url: Bundle.main.resourceURL!, channel: channel)
+        refreshCapabilities()
 
         let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         if preferUser {
@@ -373,6 +452,8 @@ extension MAAViewModel {
         } catch {
             logError("关卡数据获取失败: \(error.localizedDescription)")
         }
+
+        refreshCapabilities()
 
         #if DEBUG
         guard false else { return }
@@ -436,28 +517,51 @@ extension MAAViewModel {
 // MARK: Daily Tasks
 
 extension MAAViewModel {
-    func tryStartTasks() async {
+    func tryStartTasks(ignoreCalendarSchedule: Bool = false) async {
         do {
             logStore?.setDailyTasksDetailMode(.log)
-            try await startTasks()
+            try await startTasks(ignoreCalendarSchedule: ignoreCalendarSchedule)
         } catch {
             logError("StartTasksFailed: \(String(describing: error))")
             logInfo("CheckSettings")
         }
     }
 
-    private func startTasks() async throws {
+    private func startTasks(ignoreCalendarSchedule: Bool = false) async throws {
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
+        let resolvedSchedule: ResolvedDaySchedule?
+        if calendarSchedule.isEnabled && !ignoreCalendarSchedule {
+            let resolved = calendarSchedule.resolve(
+                for: .now,
+                calendar: clientChannel.calendar,
+                defaultTasks: tasks)
+            resolvedSchedule = resolved
+            switch resolved.source {
+            case .dateCustom(let key):
+                activeRunSource = .calendarDateCustom(key)
+            case .datePlan(_, let plan), .weekdayPlan(_, let plan):
+                activeRunSource = .calendarPlan(plan.id)
+            case .defaultTasks:
+                activeRunSource = .defaultTasks
+            }
+        } else {
+            resolvedSchedule = nil
+            activeRunSource = .defaultTasks
+        }
+
+        var runTasks = activeTasksList()
         var firstStart = true
-        for (index, task) in tasks.enumerated() {
+        for (index, task) in runTasks.enumerated() {
             guard case .startup(var config) = task.task else {
                 continue
             }
 
             config.client_type = clientChannel
-            tasks[index] = .init(id: task.id, task: .startup(config), enabled: task.enabled)
+            let updatedTask = MAATask.startup(config)
+            runTasks[index] = .init(id: task.id, task: updatedTask, enabled: task.enabled)
+            updateActiveDailyTask(updatedTask, for: task.id)
 
             if touchMode == .MacPlayTools, task.enabled, config.start_game_enabled, firstStart {
                 guard await startGame(client: config.client_type) else {
@@ -467,29 +571,424 @@ extension MAAViewModel {
             }
         }
 
-        for (index, task) in tasks.enumerated() {
+        for (index, task) in runTasks.enumerated() {
             guard case .closedown(var config) = task.task else {
                 continue
             }
 
             config.client_type = clientChannel
-            tasks[index] = .init(id: task.id, task: .closedown(config), enabled: task.enabled)
+            let updatedTask = MAATask.closedown(config)
+            runTasks[index] = .init(id: task.id, task: updatedTask, enabled: task.enabled)
+            updateActiveDailyTask(updatedTask, for: task.id)
         }
 
         try await ensureHandle()
 
-        for task in tasks {
+        if let resolvedSchedule {
+            let weekdayName = clientChannel.calendar.weekdaySymbol(for: resolvedSchedule.dateKey)
+            logInfo(
+                "日历排班生效：游戏日 \(resolvedSchedule.dateKey.rawValue)（\(weekdayName)）→「\(resolvedSchedule.displayName)」（\(resolvedSchedule.sourceLabel)）"
+            )
+        } else if ignoreCalendarSchedule && calendarSchedule.isEnabled {
+            logInfo("已忽略日历排班，单独执行「一键长草」列表")
+        }
+
+        var pendingDepotUpdateAhead = false
+        for task in runTasks {
             guard task.enabled else { continue }
 
-            if let coreID = try await handle?.appendTask(task.task) {
-                taskIDMap[coreID] = task.id
+            switch task.task {
+            case .userDataUpdate(let config):
+                if !config.isTriggered {
+                    logInfo("「干员识别」和「仓库识别」均未勾选")
+                    continue
+                }
+
+                let calendar = clientChannel.calendar
+                let now = Date.now
+                let operBoxDue =
+                    config.update_oper_box
+                    && config.isTriggerDue(lastSyncTime: logStore?.lastOperBoxSyncTime, calendar: calendar, now: now)
+                let depotDue =
+                    config.update_depot
+                    && config.isTriggerDue(lastSyncTime: logStore?.lastDepotSyncTime, calendar: calendar, now: now)
+
+                if !operBoxDue && !depotDue {
+                    logInfo("距上次同步未达到「\(config.trigger_interval.description)」触发间隔")
+                    continue
+                }
+
+                if operBoxDue, let coreID = try await handle?.appendTask(type: .OperBox, params: "") {
+                    registerCoreTask(coreID: coreID, taskID: task.id)
+                }
+                if depotDue, let coreID = try await handle?.appendTask(type: .Depot, params: "") {
+                    registerCoreTask(coreID: coreID, taskID: task.id)
+                    pendingDepotUpdateAhead = true
+                }
+
+            case .fight(let config) where config.isInventoryTargetEnabled:
+                guard let drop = config.specifiedDrop else { continue }
+                let initialDrops: [String: Int]
+
+                if pendingDepotUpdateAhead {
+                    // 前序任务包含仓库识别：此处先入队占位，待仓库识别完成后再按最新库存重算缺口（或置 times=0 跳过）
+                    if let snapshot = logStore?.depotSnapshot {
+                        let currentCount = snapshot[drop.id] ?? 0
+                        let need = drop.count - currentCount
+                        initialDrops = [drop.id: max(need, 1)]
+                    } else {
+                        initialDrops = [drop.id: max(drop.count, 1)]
+                    }
+                } else {
+                    guard let snapshot = logStore?.depotSnapshot else {
+                        logWarn(
+                            "任务「\(config.title)」启用了目标库存，但当前没有可用的库存数据，已跳过。可通过「更新数据」任务或「实用工具-仓库材料」更新库存。"
+                        )
+                        continue
+                    }
+
+                    let currentCount = snapshot[drop.id] ?? 0
+                    let need = max(drop.count - currentCount, 0)
+                    if need <= 0 {
+                        let dropName = await resolvedItemName(for: drop.id)
+                        logInfo(
+                            "\(dropName) 已充足 \(currentCount.formatted(.number))/\(drop.count.formatted(.number))"
+                        )
+                        continue
+                    }
+                    initialDrops = [drop.id: need]
+                }
+
+                let params = try config.makeParams(dropsOverride: .some(initialDrops)).jsonString()
+                if let coreID = try await handle?.appendTask(type: .Fight, params: params) {
+                    registerCoreTask(coreID: coreID, taskID: task.id)
+                    queuedInventoryTargetFightCoreIDs.append(coreID)
+                }
+
+            case .workshopSynthesis(let config):
+                guard isWorkshopSynthesisSupported else {
+                    logWarn("当前 MaaCore 或资源不支持「加工站囤货」，已自动跳过")
+                    continue
+                }
+
+                if config.targets.isEmpty {
+                    logInfo("加工站囤货未配置目标材料，已跳过")
+                    continue
+                }
+
+                let initialItems: [WorkshopSynthesisConfiguration.CoreItem]
+                if pendingDepotUpdateAhead {
+                    if let snapshot = logStore?.depotSnapshot {
+                        let computed = config.computeCraftableItems(depotSnapshot: snapshot)
+                        initialItems =
+                            computed.isEmpty
+                            ? config.targets.map { .init(id: $0.id, count: max($0.targetCount, 1)) }
+                            : computed
+                    } else {
+                        initialItems = config.targets.map { .init(id: $0.id, count: max($0.targetCount, 1)) }
+                    }
+                } else {
+                    guard let snapshot = logStore?.depotSnapshot else {
+                        logWarn(
+                            "任务「\(config.title)」没有可用的库存数据，已跳过。可通过「更新数据」任务或「实用工具-仓库材料」更新库存。"
+                        )
+                        continue
+                    }
+                    let computed = config.computeCraftableItems(depotSnapshot: snapshot)
+                    if computed.isEmpty {
+                        logInfo("加工站囤货目标已全部达标或原料不足，已跳过")
+                        continue
+                    }
+                    initialItems = computed
+                }
+
+                let params = try config.makeCoreParams(items: initialItems, enable: true).jsonString()
+                do {
+                    if let coreID = try await handle?.appendTask(type: .WorkshopSynthesis, params: params) {
+                        registerCoreTask(coreID: coreID, taskID: task.id)
+                        queuedWorkshopSynthesisCoreIDs.append(coreID)
+                    }
+                } catch {
+                    logWarn("当前 MaaCore 不支持「加工站囤货」（\(error.localizedDescription)），已自动跳过")
+                    continue
+                }
+
+            default:
+                if let coreID = try await handle?.appendTask(task.task) {
+                    registerCoreTask(coreID: coreID, taskID: task.id)
+                }
             }
+        }
+
+        guard !taskIDMap.isEmpty else {
+            resetStatus()
+            return
         }
 
         try await handle?.start()
         logStore?.taskStartTime = .now
 
         status = .busy
+    }
+
+    private func registerCoreTask(coreID: Int32, taskID: UUID) {
+        taskIDMap[coreID] = taskID
+        taskCoreIDs[taskID, default: []].append(coreID)
+    }
+
+    func updateTaskStatus(coreID: Int32, status: TaskStatus) {
+        coreTaskStatus[coreID] = status
+        guard let taskID = taskIDMap[coreID] else { return }
+
+        let coreIDs = taskCoreIDs[taskID] ?? [coreID]
+        let statuses = coreIDs.map { coreTaskStatus[$0] }
+
+        if statuses.contains(.running) {
+            taskStatus[taskID] = .running
+        } else if statuses.contains(.failure) {
+            taskStatus[taskID] = .failure
+        } else if statuses.contains(.cancel) {
+            taskStatus[taskID] = .cancel
+        } else if statuses.allSatisfy({ $0 == .success }) {
+            taskStatus[taskID] = .success
+        } else if statuses.contains(.success) {
+            taskStatus[taskID] = .running
+        } else {
+            taskStatus[taskID] = nil
+        }
+    }
+
+    func onFightTaskStart(coreID: Int32) async {
+        queuedInventoryTargetFightCoreIDs.removeAll { $0 == coreID }
+        await refreshFightTaskDrops(coreID: coreID, isStarting: true)
+    }
+
+    func refreshUpcomingInventoryTargetFightTasks() async {
+        let upcoming = queuedInventoryTargetFightCoreIDs
+        for coreID in upcoming {
+            await refreshFightTaskDrops(coreID: coreID, isStarting: false)
+        }
+        await refreshUpcomingWorkshopSynthesisTasks()
+    }
+
+    func onWorkshopSynthesisStart(coreID: Int32) async {
+        queuedWorkshopSynthesisCoreIDs.removeAll { $0 == coreID }
+        await refreshWorkshopSynthesisParams(coreID: coreID, isStarting: true)
+    }
+
+    func refreshUpcomingWorkshopSynthesisTasks() async {
+        let upcoming = queuedWorkshopSynthesisCoreIDs
+        for coreID in upcoming {
+            await refreshWorkshopSynthesisParams(coreID: coreID, isStarting: false)
+        }
+    }
+
+    private func refreshWorkshopSynthesisParams(coreID: Int32, isStarting: Bool) async {
+        guard let taskUUID = taskIDMap[coreID],
+            case .workshopSynthesis(let config) = activeDailyTask(for: taskUUID)
+        else {
+            return
+        }
+
+        guard let snapshot = logStore?.depotSnapshot else {
+            let skipParams = try? config.makeCoreParams(items: [], enable: false).jsonString()
+            if let skipParams {
+                try? await handle?.setTaskParams(id: coreID, params: skipParams)
+            }
+            if isStarting {
+                logWarn(
+                    "任务「\(config.title)」没有可用的库存数据，已跳过。可通过「更新数据」任务或「实用工具-仓库材料」更新库存。"
+                )
+            }
+            return
+        }
+
+        let items = config.computeCraftableItems(depotSnapshot: snapshot)
+        let updatedParams = try? config.makeCoreParams(items: items, enable: !items.isEmpty).jsonString()
+        if let updatedParams {
+            try? await handle?.setTaskParams(id: coreID, params: updatedParams)
+        }
+        if isStarting && items.isEmpty {
+            logInfo("加工站囤货目标已全部达标或原料不足，已跳过")
+        }
+    }
+
+    private func refreshFightTaskDrops(coreID: Int32, isStarting: Bool) async {
+        guard let taskUUID = taskIDMap[coreID],
+            case .fight(let config) = activeDailyTask(for: taskUUID),
+            config.isInventoryTargetEnabled,
+            let drop = config.specifiedDrop
+        else {
+            return
+        }
+
+        guard let snapshot = logStore?.depotSnapshot else {
+            let skipParams = try? config.makeParams(dropsOverride: .some(nil), timesOverride: .some(0)).jsonString()
+            if let skipParams {
+                try? await handle?.setTaskParams(id: coreID, params: skipParams)
+            }
+            if isStarting {
+                logStore?.setInventoryTargetRuntimeState(nil, for: taskUUID)
+                if loggedInventoryTargetFightCoreIDs.insert(coreID).inserted {
+                    logWarn(
+                        "任务「\(config.title)」启用了目标库存，但当前没有可用的库存数据，已跳过。可通过「更新数据」任务或「实用工具-仓库材料」更新库存。"
+                    )
+                }
+            }
+            return
+        }
+
+        let currentCount = snapshot[drop.id] ?? 0
+        let need = max(drop.count - currentCount, 0)
+
+        if need <= 0 {
+            let skipParams = try? config.makeParams(dropsOverride: .some(nil), timesOverride: .some(0)).jsonString()
+            if let skipParams {
+                try? await handle?.setTaskParams(id: coreID, params: skipParams)
+            }
+            if isStarting {
+                logStore?.setInventoryTargetRuntimeState(
+                    .init(dropId: drop.id, startInventory: currentCount, effectiveQuantity: 0),
+                    for: taskUUID)
+                if loggedInventoryTargetFightCoreIDs.insert(coreID).inserted {
+                    let dropName = await resolvedItemName(for: drop.id)
+                    logInfo(
+                        "\(dropName) 已充足 \(currentCount.formatted(.number))/\(drop.count.formatted(.number))"
+                    )
+                }
+            }
+        } else {
+            let updatedParams = try? config.makeParams(dropsOverride: .some([drop.id: need])).jsonString()
+            if let updatedParams {
+                try? await handle?.setTaskParams(id: coreID, params: updatedParams)
+            }
+            if isStarting {
+                logStore?.setInventoryTargetRuntimeState(
+                    .init(dropId: drop.id, startInventory: currentCount, effectiveQuantity: need),
+                    for: taskUUID)
+                if loggedInventoryTargetFightCoreIDs.insert(coreID).inserted {
+                    let dropName = await resolvedItemName(for: drop.id)
+                    logTrace(
+                        "\(dropName) 库存 \(currentCount.formatted(.number))/\(drop.count.formatted(.number))，还需刷取 \(need.formatted(.number))"
+                    )
+                }
+            }
+        }
+    }
+
+    private func resolvedItemName(for itemID: String) async -> String {
+        let coreName = await MAAProvider.shared.itemName(for: itemID)
+        if !coreName.isEmpty {
+            return coreName
+        }
+        if let idx = FightConfiguration.id2index[itemID], FightConfiguration.dropItems.indices.contains(idx) {
+            return FightConfiguration.dropItems[idx].item.name
+        }
+        return itemID
+    }
+
+    // MARK: - Calendar Schedule Helpers
+
+    func resolvedSchedule(for date: Date = .now) -> ResolvedDaySchedule {
+        calendarSchedule.resolve(for: date, calendar: clientChannel.calendar, defaultTasks: tasks)
+    }
+
+    func resolvedSchedule(for key: GameDateKey) -> ResolvedDaySchedule {
+        calendarSchedule.resolve(for: key, calendar: clientChannel.calendar, defaultTasks: tasks)
+    }
+
+    private func activeTasksList() -> [DailyTask] {
+        switch activeRunSource {
+        case .defaultTasks:
+            return tasks
+        case .calendarPlan(let planID):
+            return calendarSchedule.plan(id: planID)?.tasks ?? tasks
+        case .calendarDateCustom(let key):
+            if case .customTasks(let customTasks) = calendarSchedule.dateOverrides[key.rawValue] {
+                return customTasks
+            }
+            return tasks
+        }
+    }
+
+    func activeDailyTask(for id: UUID) -> MAATask? {
+        switch activeRunSource {
+        case .defaultTasks:
+            return tasks[id]
+        case .calendarPlan(let planID):
+            return calendarSchedule.plan(id: planID)?.tasks[id]
+        case .calendarDateCustom(let key):
+            if case .customTasks(let customTasks) = calendarSchedule.dateOverrides[key.rawValue] {
+                return customTasks[id]
+            }
+            return nil
+        }
+    }
+
+    func updateActiveDailyTask(_ newTask: MAATask, for id: UUID) {
+        switch activeRunSource {
+        case .defaultTasks:
+            tasks[id] = newTask
+        case .calendarPlan(let planID):
+            if let planIdx = calendarSchedule.plans.firstIndex(where: { $0.id == planID }) {
+                calendarSchedule.plans[planIdx].tasks[id] = newTask
+            }
+        case .calendarDateCustom(let key):
+            if case .customTasks(var customTasks) = calendarSchedule.dateOverrides[key.rawValue] {
+                customTasks[id] = newTask
+                calendarSchedule.dateOverrides[key.rawValue] = .customTasks(customTasks)
+            }
+        }
+    }
+
+    @discardableResult
+    func createTaskPlan(
+        name: String,
+        colorTag: TaskPlan.PlanColor? = nil,
+        cloning sourceTasks: [DailyTask]? = nil
+    ) -> TaskPlan {
+        let palette = TaskPlan.PlanColor.allCases
+        let pickedColor = colorTag ?? palette[calendarSchedule.plans.count % palette.count]
+        let baseTasks = (sourceTasks ?? tasks).clonedWithFreshIDs()
+        let plan = TaskPlan(name: name, colorTag: pickedColor, tasks: baseTasks)
+        calendarSchedule.plans.append(plan)
+        return plan
+    }
+
+    @discardableResult
+    func duplicateTaskPlan(id: UUID) -> TaskPlan? {
+        guard let original = calendarSchedule.plan(id: id) else { return nil }
+        let copyName = original.name + String(localized: " 副本")
+        return createTaskPlan(name: copyName, colorTag: original.colorTag, cloning: original.tasks)
+    }
+
+    func deleteTaskPlan(id: UUID) {
+        calendarSchedule.plans.removeAll { $0.id == id }
+        calendarSchedule.removePlanReferences(planID: id)
+    }
+
+    func setWeekdayPlan(weekday: Int, planID: UUID?) {
+        if let planID {
+            calendarSchedule.weekdayPlans[weekday] = planID
+        } else {
+            calendarSchedule.weekdayPlans.removeValue(forKey: weekday)
+        }
+    }
+
+    func setDateAssignment(_ assignment: DayScheduleAssignment?, for key: GameDateKey) {
+        if let assignment {
+            calendarSchedule.dateOverrides[key.rawValue] = assignment
+        } else {
+            calendarSchedule.dateOverrides.removeValue(forKey: key.rawValue)
+        }
+    }
+
+    func ensureCustomDateTasks(for key: GameDateKey) {
+        if case .customTasks = calendarSchedule.dateOverrides[key.rawValue] {
+            return
+        }
+        let inherited = resolvedSchedule(for: key).tasks
+        calendarSchedule.dateOverrides[key.rawValue] = .customTasks(inherited.clonedWithFreshIDs())
     }
 
     private func initScheduledDailyTaskTimer() {

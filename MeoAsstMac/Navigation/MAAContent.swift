@@ -16,6 +16,8 @@ struct MAAContent: View {
             switch sidebar {
             case .daily:
                 TasksContent(selection: $selection.task)
+            case .schedule:
+                ScheduleContent(selection: $selection.schedule)
             case .copilot:
                 CopilotContent()
             case .utility:
@@ -40,5 +42,6 @@ struct MAAContent_Previews: PreviewProvider {
 
 struct ContentEntry: Codable {
     var task: UUID?
+    var schedule: ScheduleSection = .calendar
     var utility: UtilityEntry?
 }

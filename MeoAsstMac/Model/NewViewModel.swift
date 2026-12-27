@@ -46,6 +46,12 @@ import Observation
         let finished: Bool?
     }
 
+    struct InventoryTargetRuntimeState: Equatable, Sendable {
+        let dropId: String
+        let startInventory: Int
+        let effectiveQuantity: Int
+    }
+
     private(set) var logs = [MAALog]()
     var trackTail = false
     @ObservationIgnored private var logStoreContinuation: AsyncStream<MAALog>.Continuation?
@@ -63,7 +69,31 @@ import Observation
     // MARK: - Recognition
 
     private(set) var depot: MAADepot?
+    private(set) var lastDepotSyncTime: Date?
     private(set) var operBox: MAAOperBox?
+    private(set) var lastOperBoxSyncTime: Date?
+
+    /// 运行中按日常任务 UUID 冻结的目标库存显示状态（开始时捕获，结束时清空）。
+    private(set) var inventoryTargetRuntimeStates: [UUID: InventoryTargetRuntimeState] = [:]
+
+    var depotSnapshot: [String: Int]? {
+        depot?.validSnapshot
+    }
+
+    private static var userDataDirectory: URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first!
+            .appending(path: "data", directoryHint: .isDirectory)
+    }
+
+    private static var depotDataURL: URL {
+        userDataDirectory.appending(path: "DepotData.json", directoryHint: .notDirectory)
+    }
+
+    private static var operBoxDataURL: URL {
+        userDataDirectory.appending(path: "OperBoxData.json", directoryHint: .notDirectory)
+    }
 
     // MARK: - Bridges to Old View Model
 
@@ -107,6 +137,19 @@ import Observation
             self?.withMutation(keyPath: \.status) {}
         }
         .store(in: &cancellables)
+
+        loadPersistedUserData()
+    }
+
+    private func loadPersistedUserData() {
+        if let savedDepot = MAADepot.load(from: Self.depotDataURL) {
+            depot = savedDepot
+            lastDepotSyncTime = savedDepot.syncTime
+        }
+        if let savedOperBox = MAAOperBox.load(from: Self.operBoxDataURL) {
+            operBox = savedOperBox.operBox
+            lastOperBoxSyncTime = savedOperBox.syncTime
+        }
     }
 
     deinit {
@@ -210,10 +253,17 @@ protocol LogStore: AnyObject {
     func appendLog(_ entry: MAALog)
     func clearLogs()
     func setLastImportedCopilot(_ url: URL)
-    func setDepot(_ depot: MAADepot?)
-    func setOperBox(_ operBox: MAAOperBox?)
+    @discardableResult func updateDepot(_ depot: MAADepot, updateSyncTime: Bool) -> Bool
+    @discardableResult func mergeDepotDrops(_ drops: [(itemId: String, addQuantity: Int)]) -> Bool
+    @discardableResult func applyCraftedItem(itemId: String, count: Int, formula: [String: Int]?) -> Bool
+    @discardableResult func updateOperBox(_ operBox: MAAOperBox, updateSyncTime: Bool) -> Bool
     func setDailyTasksDetailMode(_ mode: MAAViewModel.DailyTasksDetailMode)
+    func setInventoryTargetRuntimeState(_ state: NewViewModel.InventoryTargetRuntimeState?, for taskID: UUID)
+    func clearInventoryTargetRuntimeStates()
 
+    var depotSnapshot: [String: Int]? { get }
+    var lastDepotSyncTime: Date? { get }
+    var lastOperBoxSyncTime: Date? { get }
     var screencapCost: (min: Int, max: Int, avg: Int)? { get set }
     var lastScreencapWarningLevel: Int { get set }
     var hasPrintedFPSHighTip: Bool { get set }
@@ -238,15 +288,80 @@ extension NewViewModel: LogStore {
         lastImportedCopilot = url
     }
 
-    func setDepot(_ depot: MAADepot?) {
-        self.depot = depot
+    @discardableResult
+    func updateDepot(_ newDepot: MAADepot, updateSyncTime: Bool) -> Bool {
+        // 识别回调结果为空说明识别异常（如误进其他界面），保留原有库存与同步时间
+        if newDepot.items.isEmpty && updateSyncTime {
+            return false
+        }
+
+        if newDepot.done {
+            if updateSyncTime {
+                lastDepotSyncTime = .now
+            } else if let syncTime = newDepot.syncTime {
+                lastDepotSyncTime = syncTime
+            }
+            let persisted = MAADepot(done: true, items: newDepot.items, syncTime: lastDepotSyncTime)
+            self.depot = persisted
+            try? persisted.save(to: Self.depotDataURL)
+        } else {
+            self.depot = MAADepot(done: false, items: newDepot.items, syncTime: lastDepotSyncTime)
+        }
+
+        return true
     }
 
-    func setOperBox(_ operBox: MAAOperBox?) {
-        self.operBox = operBox
+    @discardableResult
+    func mergeDepotDrops(_ drops: [(itemId: String, addQuantity: Int)]) -> Bool {
+        guard let currentDepot = depot,
+            let updated = currentDepot.mergingDrops(drops)
+        else {
+            return false
+        }
+        self.depot = updated
+        try? updated.save(to: Self.depotDataURL)
+        return true
+    }
+
+    @discardableResult
+    func applyCraftedItem(itemId: String, count: Int, formula: [String: Int]?) -> Bool {
+        guard let currentDepot = depot,
+            let updated = currentDepot.applyingCraftedItem(itemId: itemId, count: count, formula: formula)
+        else {
+            return false
+        }
+        self.depot = updated
+        try? updated.save(to: Self.depotDataURL)
+        return true
+    }
+
+    @discardableResult
+    func updateOperBox(_ newOperBox: MAAOperBox, updateSyncTime: Bool) -> Bool {
+        if newOperBox.done && newOperBox.own_opers.isEmpty && newOperBox.all_opers.isEmpty && updateSyncTime {
+            return false
+        }
+
+        self.operBox = newOperBox
+
+        if newOperBox.done {
+            if updateSyncTime {
+                lastOperBoxSyncTime = .now
+            }
+            try? newOperBox.save(to: Self.operBoxDataURL, syncTime: lastOperBoxSyncTime)
+        }
+
+        return true
     }
 
     func setDailyTasksDetailMode(_ mode: MAAViewModel.DailyTasksDetailMode) {
         dailyTasksDetailMode = mode
+    }
+
+    func setInventoryTargetRuntimeState(_ state: InventoryTargetRuntimeState?, for taskID: UUID) {
+        inventoryTargetRuntimeStates[taskID] = state
+    }
+
+    func clearInventoryTargetRuntimeStates() {
+        inventoryTargetRuntimeStates.removeAll()
     }
 }

@@ -22,6 +22,15 @@ struct DepotView: View {
 
     var body: some View {
         VStack(spacing: 20) {
+            if let syncTime = viewModel.lastDepotSyncTime {
+                HStack {
+                    Text("上次同步时间：\(syncTime.formatted(date: .numeric, time: .shortened))")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
+
             List(items) { item in
                 Text("\(item.name)：\(item.have)")
             }
