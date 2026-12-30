@@ -7116,7 +7116,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Help & Announcements…"
+            "value" : "Help & News…"
           }
         }
       }
@@ -7560,7 +7560,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manual entry of stage names"
+            "value" : "Custom stage"
           }
         },
         "ko" : {
