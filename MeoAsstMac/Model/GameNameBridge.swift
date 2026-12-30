@@ -1,0 +1,132 @@
+//
+//  GameNameBridge.swift
+//  MAA
+//
+
+import Foundation
+import OSLog
+import SwiftUI
+
+private let logger = Logger(subsystem: "com.hguandl.MeoAsstMac", category: "GameNameBridge")
+
+/// 国服名称与国际服名称的双向对照。
+///
+/// 配置始终保存国服名称，英文界面显示并接受国际服名称。
+/// 对照关系来自 MAA 资源文件，不单独维护。
+struct GameNameBridge: Sendable {
+    private let globalNames: [String: String]
+    private let canonicalNames: [String: String]
+
+    /// 仅保留一一对应的名称，以保证双向转换可逆。
+    init(pairs: [(canonical: String, global: String)]) {
+        let byCanonical = Dictionary(grouping: pairs, by: \.canonical).mapValues { Set($0.map(\.global)) }
+        let byGlobal = Dictionary(grouping: pairs, by: \.global).mapValues { Set($0.map(\.canonical)) }
+        let unique = pairs.filter {
+            byCanonical[$0.canonical]?.count == 1 && byGlobal[$0.global]?.count == 1
+        }
+        globalNames = Dictionary(unique.map { ($0.canonical, $0.global) }, uniquingKeysWith: { first, _ in first })
+        canonicalNames = Dictionary(unique.map { ($0.global, $0.canonical) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func globalName(for name: String) -> String {
+        globalNames[name] ?? name
+    }
+
+    func canonicalName(for name: String) -> String {
+        canonicalNames[name] ?? name
+    }
+}
+
+// MARK: - Resources
+
+extension GameNameBridge {
+    static let shared: GameNameBridge = {
+        do {
+            return try GameNameBridge(resources: Bundle.main.resourceURL!.appending(path: "resource"))
+        } catch {
+            logger.error("Failed to load game names: \(error)")
+            return GameNameBridge(pairs: [])
+        }
+    }()
+
+    init(resources: URL) throws {
+        let global = resources.appending(path: "global/YoStarEN/resource")
+
+        let canonicalItems = try Self.itemNames(in: resources)
+        let globalItems = try Self.itemNames(in: global)
+        let items = canonicalItems.compactMap { id, name in
+            globalItems[id].map { (canonical: name, global: $0) }
+        }
+
+        // 支援道具不在 item_index.json 中
+        let tools = [(canonical: "荧光棒", global: "Glow Stick")]
+
+        self.init(pairs: items + tools + (try Self.collapsalParadigms(in: global)))
+    }
+
+    private struct ItemName: Decodable {
+        let name: String
+    }
+
+    private struct OcrTask: Decodable {
+        let ocrReplace: [[String]]?
+    }
+
+    private static func itemNames(in resources: URL) throws -> [String: String] {
+        let data = try Data(contentsOf: resources.appending(path: "item_index.json"))
+        return try JSONDecoder().decode([String: ItemName].self, from: data).mapValues(\.name)
+    }
+
+    private static func collapsalParadigms(in resources: URL) throws -> [(canonical: String, global: String)] {
+        let data = try Data(contentsOf: resources.appending(path: "tasks/Roguelike/Sami.json"))
+        let tasks = try JSONDecoder().decode([String: OcrTask].self, from: data)
+        return (tasks["Sami@Roguelike@CheckCollapsalParadigms"]?.ocrReplace ?? []).compactMap {
+            $0.count == 2 ? (canonical: $0[1], global: $0[0]) : nil
+        }
+    }
+}
+
+// MARK: - Display
+
+extension GameNameBridge {
+    private static var showsGlobalNames: Bool {
+        Bundle.main.preferredLocalizations.first == "en"
+    }
+
+    static func displayName(for name: String) -> String {
+        showsGlobalNames ? shared.globalName(for: name) : name
+    }
+}
+
+extension Binding where Value == [String] {
+    /// 按界面语言显示名称，写回时还原为国服名称。
+    @MainActor var displayingGameNames: Binding<[String]> {
+        Binding {
+            wrappedValue.map(GameNameBridge.displayName)
+        } set: { newValue in
+            wrappedValue = newValue.map(GameNameBridge.shared.canonicalName)
+        }
+    }
+}
+
+// MARK: - Core
+
+extension MAATask {
+    /// Core 直接以这些名称匹配游戏画面，因此需与客户端的文字一致。
+    func matchingGameText(of client: MAAClientChannel) -> MAATask {
+        guard client == .YoStarEN else { return self }
+
+        let globalName = GameNameBridge.shared.globalName
+        switch self {
+        case .mall(var config):
+            config.buy_first = config.buy_first.map(globalName)
+            config.blacklist = config.blacklist.map(globalName)
+            return .mall(config)
+        case .reclamation(var config):
+            config.tools_to_craft = config.tools_to_craft.map(globalName)
+            return .reclamation(config)
+        default:
+            return self
+        }
+    }
+}

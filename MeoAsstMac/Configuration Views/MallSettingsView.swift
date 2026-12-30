@@ -39,8 +39,8 @@ struct MallSettingsView: View {
             }
 
             HStack(spacing: 20) {
-                EditableTextList(title: "优先购买", texts: $config.buy_first)
-                EditableTextList(title: "黑名单", texts: $config.blacklist)
+                EditableTextList(title: "优先购买", texts: $config.buy_first.displayingGameNames)
+                EditableTextList(title: "黑名单", texts: $config.blacklist.displayingGameNames)
             }
             .frame(minHeight: 6 * rowHeight, maxHeight: 12 * rowHeight)
         }

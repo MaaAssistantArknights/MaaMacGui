@@ -166,7 +166,9 @@ struct RoguelikeSettingsView: View {
                 }
             }
             if config.mode == .clpPds {
-                TextField("待刷坍缩范式", text: $config.semicolonString(for: \.expected_collapsal_paradigms))
+                TextField(
+                    "待刷坍缩范式",
+                    text: $config.expected_collapsal_paradigms.displayingGameNames.semicolonString(for: \.self))
             }
         }
 
