@@ -68,6 +68,14 @@ struct ConnectionSettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+
+                Toggle(isOn: $viewModel.showEmulatorFPSTips) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("提示模拟器帧率")
+                        Text("模拟器帧率不是 60 帧时在日志中提示。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .padding()

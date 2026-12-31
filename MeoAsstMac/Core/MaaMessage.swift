@@ -225,7 +225,7 @@ extension MAAViewModel {
             logStore?.lastScreencapWarningLevel = level
 
         case "EmulatorFPS":
-            guard let fps: Int = try? details["details"]["fps"] else {
+            guard showEmulatorFPSTips, let fps: Int = try? details["details"]["fps"] else {
                 return
             }
             switch fps {

@@ -97,6 +97,8 @@ import SwiftUI
 
     @AppStorage("MAAUseAdbLite") var useAdbLite = true
 
+    @AppStorage("MAAShowEmulatorFPSTips") var showEmulatorFPSTips = true
+
     @AppStorage("MAAToolsMode") var toolsMode = MaaToolsMode.MacSCK
 
     @AppStorage("MAATouchMode") var touchMode = MaaTouchMode.maatouch {
