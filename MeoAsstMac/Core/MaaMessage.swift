@@ -1199,9 +1199,8 @@ extension MAAViewModel {
             logTrace(.roomGroupsMatchFailed(groups: groups.joined(separator: ", ")))
 
         case "CustomInfrastRoomOperators":
-            // TODO: (Localization) Localize infrastructure operator names.
             let names: [String] = (try? info.details["names"]) ?? []
-            logTrace(.roomOperators(names: names.joined(separator: ", ")))
+            logTrace(.roomOperators(names: names.map(GameNameBridge.displayName).joined(separator: ", ")))
 
         case "InfrastTrainingIdle":
             logTrace(.trainingIdle)

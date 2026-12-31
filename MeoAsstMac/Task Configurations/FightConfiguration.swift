@@ -82,6 +82,15 @@ struct FightConfiguration: MAATaskConfiguration {
         30155,  // 烧结核凝晶
     ])
 
+    /// 掉落物品名称跟随界面语言
+    static var dropItemLanguage: String {
+        switch Bundle.main.preferredLocalizations.first {
+        case "en": "en-us"
+        case "ko": "ko-kr"
+        default: "zh-cn"
+        }
+    }
+
     @MainActor static func initDropItems(_ language: String) throws {
         if !dropItems.isEmpty { return }
         let local: String? =

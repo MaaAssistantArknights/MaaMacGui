@@ -60,13 +60,13 @@ struct RoguelikeSettingsView: View {
     @ViewBuilder private func squadSettings() -> some View {
         Picker("开局分队", selection: $config.squad) {
             ForEach(config.theme.squads, id: \.self) { squad in
-                Text(squad).tag(squad)
+                Text(LocalizedStringKey(squad)).tag(squad)
             }
         }
 
         Picker("开局职业组", selection: $config.roles) {
             ForEach(config.theme.roles, id: \.self) { role in
-                Text(role).tag(role)
+                Text(LocalizedStringKey(role)).tag(role)
             }
         }
 
@@ -114,7 +114,7 @@ struct RoguelikeSettingsView: View {
         if config.mode == .collectible {
             Picker("烧水分队", selection: $config.collectible_mode_squad) {
                 ForEach(config.theme.squads, id: \.self) {
-                    Text($0).tag($0)
+                    Text(LocalizedStringKey($0)).tag($0)
                 }
             }
 
@@ -166,7 +166,9 @@ struct RoguelikeSettingsView: View {
                 }
             }
             if config.mode == .clpPds {
-                TextField("待刷坍缩范式", text: $config.semicolonString(for: \.expected_collapsal_paradigms))
+                TextField(
+                    "待刷坍缩范式",
+                    text: $config.expected_collapsal_paradigms.displayingGameNames.semicolonString(for: \.self))
             }
         }
 

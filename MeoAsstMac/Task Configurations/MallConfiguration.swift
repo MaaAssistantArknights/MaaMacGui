@@ -38,7 +38,7 @@ struct MallConfiguration: MAATaskConfiguration {
     }
 
     var summary: String {
-        buy_first.joined(separator: ";")
+        buy_first.map(GameNameBridge.displayName).joined(separator: ";")
     }
 
     var projectedTask: MAATask {

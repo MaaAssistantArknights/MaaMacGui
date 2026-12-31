@@ -333,7 +333,7 @@ extension RoguelikeConfiguration.Difficulty: Codable, CustomStringConvertible {
         case .current:
             return String(localized: "当前难度")
         default:
-            return "难度\(id)"
+            return String(localized: "难度\(id)")
         }
     }
 
