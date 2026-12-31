@@ -40,20 +40,35 @@ struct GameNameBridge: Sendable {
 // MARK: - Resources
 
 extension GameNameBridge {
-    static let shared: GameNameBridge = {
+    private static let current = OSAllocatedUnfairLock(initialState: load())
+
+    static var shared: GameNameBridge {
+        current.withLock { $0 }
+    }
+
+    /// 资源更新后重新读取名称，与 Core 使用的资源保持一致。
+    static func reload() {
+        let bridge = load()
+        current.withLock { $0 = bridge }
+    }
+
+    private static func load() -> GameNameBridge {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         do {
-            return try GameNameBridge(resources: Bundle.main.resourceURL!.appending(path: "resource"))
+            return try GameNameBridge(
+                bundled: Bundle.main.resourceURL!.appending(path: "resource"),
+                updated: documents.appending(path: "resource"))
         } catch {
             logger.error("Failed to load game names: \(error)")
             return GameNameBridge(pairs: [])
         }
-    }()
+    }
 
-    init(resources: URL) throws {
-        let global = resources.appending(path: "global/YoStarEN/resource")
-
-        let canonicalItems = try Self.itemNames(in: resources)
-        let globalItems = try Self.itemNames(in: global)
+    /// 与 Core 的加载顺序相同，外部资源覆盖内置资源；外部资源可以只包含部分文件。
+    init(bundled: URL, updated: URL) throws {
+        let global = "global/YoStarEN/resource"
+        let canonicalItems = try Self.itemNames(in: [bundled, updated])
+        let globalItems = try Self.itemNames(in: [bundled.appending(path: global), updated.appending(path: global)])
         let items = canonicalItems.compactMap { id, name in
             globalItems[id].map { (canonical: name, global: $0) }
         }
@@ -61,7 +76,10 @@ extension GameNameBridge {
         // 支援道具不在 item_index.json 中
         let tools = [(canonical: "荧光棒", global: "Glow Stick")]
 
-        self.init(pairs: items + tools + (try Self.collapsalParadigms(in: global)))
+        let paradigms = try Self.collapsalParadigms(
+            in: [bundled.appending(path: global), updated.appending(path: global)])
+
+        self.init(pairs: items + tools + paradigms)
     }
 
     private struct ItemName: Decodable {
@@ -72,16 +90,28 @@ extension GameNameBridge {
         let ocrReplace: [[String]]?
     }
 
-    private static func itemNames(in resources: URL) throws -> [String: String] {
-        let data = try Data(contentsOf: resources.appending(path: "item_index.json"))
-        return try JSONDecoder().decode([String: ItemName].self, from: data).mapValues(\.name)
+    private static func itemNames(in directories: [URL]) throws -> [String: String] {
+        try layers(of: "item_index.json", in: directories, as: [String: ItemName].self)
+            .reduce(into: [:]) { names, layer in
+                names.merge(layer.mapValues(\.name)) { _, updated in updated }
+            }
     }
 
-    private static func collapsalParadigms(in resources: URL) throws -> [(canonical: String, global: String)] {
-        let data = try Data(contentsOf: resources.appending(path: "tasks/Roguelike/Sami.json"))
-        let tasks = try JSONDecoder().decode([String: OcrTask].self, from: data)
-        return (tasks["Sami@Roguelike@CheckCollapsalParadigms"]?.ocrReplace ?? []).compactMap {
+    private static func collapsalParadigms(in directories: [URL]) throws -> [(canonical: String, global: String)] {
+        let task = "Sami@Roguelike@CheckCollapsalParadigms"
+        let replacements = try layers(of: "tasks/Roguelike/Sami.json", in: directories, as: [String: OcrTask].self)
+            .compactMap { $0[task]?.ocrReplace }
+        return (replacements.last ?? []).compactMap {
             $0.count == 2 ? (canonical: $0[1], global: $0[0]) : nil
+        }
+    }
+
+    /// 依次读取各目录中的同名文件，内置资源必须存在。
+    private static func layers<T: Decodable>(of path: String, in directories: [URL], as type: T.Type) throws -> [T] {
+        try directories.enumerated().compactMap { index, directory in
+            let url = directory.appending(path: path)
+            guard index == 0 || FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
         }
     }
 }

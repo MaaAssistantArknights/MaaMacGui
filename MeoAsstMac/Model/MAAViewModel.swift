@@ -280,6 +280,7 @@ extension MAAViewModel {
     func reloadResources(channel: MAAClientChannel) async throws {
         let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         try await loadResource(url: documentsDirectory, channel: channel)
+        GameNameBridge.reload()
     }
 
     /// Load base resources and channel-specific resources.
@@ -364,6 +365,7 @@ extension MAAViewModel {
                 """)
             let url = documentsDirectory.appendingPathComponent("resource", isDirectory: true)
             try? FileManager.default.removeItem(at: url)
+            GameNameBridge.reload()
         }
 
         do {
@@ -450,13 +452,14 @@ extension MAAViewModel {
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
+        let channel = clientChannel
         var firstStart = true
         for (index, task) in tasks.enumerated() {
             guard case .startup(var config) = task.task else {
                 continue
             }
 
-            config.client_type = clientChannel
+            config.client_type = channel
             tasks[index] = .init(id: task.id, task: .startup(config), enabled: task.enabled)
 
             if touchMode == .MacPlayTools, task.enabled, config.start_game_enabled, firstStart {
@@ -472,7 +475,7 @@ extension MAAViewModel {
                 continue
             }
 
-            config.client_type = clientChannel
+            config.client_type = channel
             tasks[index] = .init(id: task.id, task: .closedown(config), enabled: task.enabled)
         }
 
@@ -481,7 +484,7 @@ extension MAAViewModel {
         for task in tasks {
             guard task.enabled else { continue }
 
-            if let coreID = try await handle?.appendTask(task.task.matchingGameText(of: clientChannel)) {
+            if let coreID = try await handle?.appendTask(task.task.matchingGameText(of: channel)) {
                 taskIDMap[coreID] = task.id
             }
         }
