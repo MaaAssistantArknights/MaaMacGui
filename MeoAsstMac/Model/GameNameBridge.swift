@@ -79,7 +79,9 @@ extension GameNameBridge {
         let paradigms = try Self.collapsalParadigms(
             in: [bundled.appending(path: global), updated.appending(path: global)])
 
-        self.init(pairs: items + tools + paradigms)
+        let operators = try Self.operatorNames(in: [bundled, updated])
+
+        self.init(pairs: items + tools + paradigms + operators)
     }
 
     private struct ItemName: Decodable {
@@ -90,10 +92,33 @@ extension GameNameBridge {
         let ocrReplace: [[String]]?
     }
 
+    private struct BattleData: Decodable {
+        struct Character: Decodable {
+            let name: String
+            let name_en: String?
+        }
+
+        let chars: [String: Character]
+    }
+
     private static func itemNames(in directories: [URL]) throws -> [String: String] {
         try layers(of: "item_index.json", in: directories, as: [String: ItemName].self)
             .reduce(into: [:]) { names, layer in
                 names.merge(layer.mapValues(\.name)) { _, updated in updated }
+            }
+    }
+
+    /// battle_data.json 同时包含召唤物与装置，只取干员。
+    private static func operatorNames(in directories: [URL]) throws -> [(canonical: String, global: String)] {
+        try layers(of: "battle_data.json", in: directories, as: BattleData.self)
+            .reduce(into: [String: BattleData.Character]()) { chars, layer in
+                chars.merge(layer.chars) { _, updated in updated }
+            }
+            .compactMap { id, char in
+                guard id.hasPrefix("char_"), let global = char.name_en, !global.isEmpty, global != char.name else {
+                    return nil
+                }
+                return (canonical: char.name, global: global)
             }
     }
 
