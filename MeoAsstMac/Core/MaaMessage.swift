@@ -386,6 +386,7 @@ extension MAAViewModel {
                     let task = tasks[id],
                     case .infrast(let config) = task,
                     config.mode == .custom,
+                    config.plan_index >= 0,
                     let plan = try? MAAInfrast(path: config.filename),
                     plan.plans.indices.contains(config.plan_index)
                 {

@@ -77,7 +77,18 @@ struct InfrastConfiguration: MAATaskConfiguration {
             return String(localized: "单设施最优解")
         }
 
-        if let plan = try? MAAInfrast(path: filename), plan_index < plan.plans.count {
+        guard let plan = try? MAAInfrast(path: filename) else {
+            return String(localized: "未知排班")
+        }
+
+        if plan_index == -1 {
+            guard !plan.plans.isEmpty else {
+                return String(localized: "未知排班")
+            }
+            return plan.timeScheduleLabel()
+        }
+
+        if plan.plans.indices.contains(plan_index) {
             return plan.plans[plan_index].name ?? "\(plan_index)"
         } else {
             return String(localized: "未知排班")
@@ -91,7 +102,13 @@ struct InfrastConfiguration: MAATaskConfiguration {
     typealias Params = Self
 
     var params: Self {
-        self
+        guard mode == .custom, plan_index == -1 else {
+            return self
+        }
+
+        var config = self
+        config.plan_index = customPlan?.currentPlanIndex() ?? 0
+        return config
     }
 
     private var customPlan: MAAInfrast? {
