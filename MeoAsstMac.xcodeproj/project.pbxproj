@@ -53,6 +53,7 @@
 		833786D328F188D900D39D6F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 833786D228F188D900D39D6F /* Assets.xcassets */; };
 		833786D628F188D900D39D6F /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 833786D528F188D900D39D6F /* Preview Assets.xcassets */; };
 		8337870228F1D95F00D39D6F /* Maa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8337870128F1D95F00D39D6F /* Maa.swift */; };
+		A823E170CFF2477BBC13F2C8 /* EmulatorShutdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CE509473794371B2A9A0CD /* EmulatorShutdown.swift */; };
 		8337871328F1E03C00D39D6F /* adb in Embed Helper Tools */ = {isa = PBXBuildFile; fileRef = 8337871128F1DFB900D39D6F /* adb */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		833F7B2A29A34C440001DB2D /* fastdeploy_ppocr.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 833F7B2929A34C430001DB2D /* fastdeploy_ppocr.xcframework */; };
 		833F7B2B29A34C440001DB2D /* fastdeploy_ppocr.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 833F7B2929A34C430001DB2D /* fastdeploy_ppocr.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -200,6 +201,7 @@
 		833786D528F188D900D39D6F /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		833786D728F188D900D39D6F /* MeoAsstMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MeoAsstMac.entitlements; sourceTree = "<group>"; };
 		8337870128F1D95F00D39D6F /* Maa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Maa.swift; sourceTree = "<group>"; };
+		81CE509473794371B2A9A0CD /* EmulatorShutdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorShutdown.swift; sourceTree = "<group>"; };
 		8337871128F1DFB900D39D6F /* adb */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = adb; sourceTree = "<group>"; };
 		8337871228F1DFC100D39D6F /* adb.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = adb.entitlements; sourceTree = "<group>"; };
 		833F7B2929A34C430001DB2D /* fastdeploy_ppocr.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = fastdeploy_ppocr.xcframework; path = ../../build/fastdeploy_ppocr.xcframework; sourceTree = "<group>"; };
@@ -380,6 +382,7 @@
 			isa = PBXGroup;
 			children = (
 				8337870128F1D95F00D39D6F /* Maa.swift */,
+				81CE509473794371B2A9A0CD /* EmulatorShutdown.swift */,
 				8383EA2C28F2AF23007DAB9D /* MaaMessage.swift */,
 				8391C9F92B2746FA0047DB20 /* MaaToolClient.swift */,
 				83AAF81930417267003752BD /* MaaToolsClient.swift */,
@@ -655,6 +658,7 @@
 				8355E7B829E9E2B2005D5A1C /* Sidebar.swift in Sources */,
 				83661E2C29F77CFF007793CA /* VideoRecogView.swift in Sources */,
 				8337870228F1D95F00D39D6F /* Maa.swift in Sources */,
+				A823E170CFF2477BBC13F2C8 /* EmulatorShutdown.swift in Sources */,
 				832985B929EF9D50009F7ED5 /* MAAContent.swift in Sources */,
 				830C3D1E29BC7DE200B13A9F /* CheckForUpdatesView.swift in Sources */,
 				832985B029EEF483009F7ED5 /* ReclamationConfiguration.swift in Sources */,

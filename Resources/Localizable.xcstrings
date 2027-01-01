@@ -3126,6 +3126,22 @@
     "亮度" : {
 
     },
+    "仅支持本机 BlueStacks Air 和 Android Studio AVD。请将关闭游戏放在最后，关机将影响该实例内的所有应用。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only local BlueStacks Air and Android Studio AVD instances are supported. Place Close Game last. Shutdown affects all apps on that instance."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로컬 BlueStacks Air 및 Android Studio AVD만 지원합니다. 게임 종료를 마지막 작업으로 배치하세요. 종료 시 해당 인스턴스의 모든 앱이 종료됩니다."
+          }
+        }
+      }
+    },
     "今日关卡小提示" : {
       "localizations" : {
         "en" : {
@@ -3511,6 +3527,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "내장 리소스 버전: %@\n업데이트 시간: %@"
+          }
+        }
+      }
+    },
+    "同时关闭模拟器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also shut down the emulator"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에뮬레이터도 종료"
+          }
+        }
+      }
+    },
+    "已请求关闭模拟器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emulator shutdown requested"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에뮬레이터 종료를 요청했습니다"
+          }
+        }
+      }
+    },
+    "无法确认模拟器实例或发送关机请求" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not verify the emulator instance or request shutdown"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에뮬레이터 인스턴스를 확인하거나 종료를 요청할 수 없습니다"
           }
         }
       }

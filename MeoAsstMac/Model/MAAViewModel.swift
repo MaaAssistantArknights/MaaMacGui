@@ -30,6 +30,7 @@ import SwiftUI
 
     // MARK: - Core Callback
 
+    var emulatorShutdown: EmulatorShutdown?
     private var messageTask: Task<Void, Never>?
     weak var logStore: (any LogStore)?
 
@@ -207,6 +208,7 @@ extension MAAViewModel {
             throw MAAError.handleNotRunning
         }
 
+        emulatorShutdown = nil
         logStore?.clearLogs()
         taskIDMap.removeAll()
         taskStatus.removeAll()
@@ -241,6 +243,7 @@ extension MAAViewModel {
     }
 
     func stop() async throws {
+        emulatorShutdown = nil
         status = .pending
         defer { handleEarlyReturn(backTo: .busy) }
 
@@ -248,7 +251,29 @@ extension MAAViewModel {
         status = .idle
     }
 
+    func finishDailyTasks(lastTaskID: Int32?) {
+        guard let shutdown = emulatorShutdown,
+            shutdown.shouldRun(lastTaskID: lastTaskID, address: connectionAddress),
+            touchMode != .MacPlayTools, status == .busy
+        else {
+            resetStatus()
+            return
+        }
+
+        emulatorShutdown = nil
+        status = .pending
+        Task {
+            if await shutdown.requestPowerOff() {
+                logInfo("已请求关闭模拟器")
+            } else {
+                logWarn("无法确认模拟器实例或发送关机请求")
+            }
+            resetStatus()
+        }
+    }
+
     func resetStatus() {
+        emulatorShutdown = nil
         if touchMode == .MacPlayTools, toolsMode == .MacSCK {
             Task { [handle] in
                 _ = await handle?.releaseScreencap()
@@ -476,17 +501,32 @@ extension MAAViewModel {
             tasks[index] = .init(id: task.id, task: .closedown(config), enabled: task.enabled)
         }
 
+        let address = connectionAddress
+        let useADB = touchMode != .MacPlayTools
         try await ensureHandle()
 
-        for task in tasks {
-            guard task.enabled else { continue }
+        let queue = tasks.filter(\.enabled)
+        for (index, task) in queue.enumerated() {
+            guard let coreID = try await handle?.appendTask(task.task) else { continue }
+            taskIDMap[coreID] = task.id
+            guard index == queue.count - 1, case .closedown(let config) = task.task, config.closeEmulator else {
+                continue
+            }
 
-            if let coreID = try await handle?.appendTask(task.task) {
-                taskIDMap[coreID] = task.id
+            if useADB, address == connectionAddress, touchMode != .MacPlayTools {
+                emulatorShutdown = await EmulatorShutdown.prepare(taskID: coreID, serial: address)
+            }
+            if emulatorShutdown == nil {
+                logWarn("无法确认模拟器实例或发送关机请求")
             }
         }
 
-        try await handle?.start()
+        do {
+            try await handle?.start()
+        } catch {
+            emulatorShutdown = nil
+            throw error
+        }
         logStore?.taskStartTime = .now
 
         status = .busy

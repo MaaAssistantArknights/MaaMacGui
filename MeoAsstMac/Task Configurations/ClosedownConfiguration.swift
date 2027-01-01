@@ -11,6 +11,7 @@ struct ClosedownConfiguration: MAATaskConfiguration {
     var type: MAATaskType { .CloseDown }
 
     var client_type: MAAClientChannel
+    var closeEmulator = false
 
     var title: String {
         type.description
@@ -28,10 +29,8 @@ struct ClosedownConfiguration: MAATaskConfiguration {
         .closedown(self)
     }
 
-    typealias Params = Self
-
-    var params: Self {
-        self
+    var params: [String: MAAClientChannel] {
+        ["client_type": client_type]
     }
 }
 
@@ -39,5 +38,6 @@ extension ClosedownConfiguration {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.client_type = try container.decodeIfPresent(MAAClientChannel.self, forKey: .client_type) ?? .Official
+        self.closeEmulator = try container.decodeIfPresent(Bool.self, forKey: .closeEmulator) ?? false
     }
 }
