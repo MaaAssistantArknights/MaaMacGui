@@ -108,8 +108,12 @@ struct InfrastSettingsView: View {
                 }
             }
 
-            Picker("班次", selection: $config.plan_index) {
-                try? MAAInfrast(path: config.filename).planList
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Picker("班次", selection: $config.plan_index) {
+                    if let plan = try? MAAInfrast(path: config.filename) {
+                        plan.planList(at: context.date)
+                    }
+                }
             }
 
             HStack(spacing: 20) {
@@ -129,8 +133,9 @@ struct InfrastSettingsView: View {
         Binding {
             config.filename
         } set: {
-            config.plan_index = 0
             config.filename = $0
+            let plan = try? MAAInfrast(path: $0)
+            config.plan_index = plan?.hasPlanPeriods == true ? -1 : 0
         }
     }
 
