@@ -36,8 +36,15 @@ struct TaskDetail: View {
                         RoguelikeSettingsView(config: taskConfigBinding(config, id: id))
                     case .reclamation(let config):
                         ReclamationSettingsView(config: taskConfigBinding(config, id: id))
-                    case .closedown(_):
-                        EmptyView()
+                    case .closedown(let config):
+                        let binding = taskConfigBinding(config, id: id)
+                        Form {
+                            Toggle("同时关闭模拟器", isOn: binding.closeEmulator)
+                            Text("仅支持本机 BlueStacks Air 和 Android Studio AVD。请将关闭游戏放在最后，关机将影响该实例内的所有应用。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .formStyle(.grouped)
                     }
                 } else {
                     Text("Please select one task to config")

@@ -159,6 +159,7 @@ extension MAAViewModel {
             logTrace(.reconnectSuccess)
 
         case "Disconnect":
+            emulatorShutdown = nil
             // TODO: (ConnectionState) Mark the current connection as unavailable.
             logError(.reconnectFailed)
             if status == .idle {
@@ -283,12 +284,11 @@ extension MAAViewModel {
             // TODO: (Dialog) Present the credit-store easter-egg dialog when applicable.
             // TODO: (ViewState) Apply the easter-egg language after confirmation.
             // TODO: (Achievement) Mirror WPF all-tasks-completed achievement progress.
-            defer {
-                resetStatus()
-            }
             guard let ids: [Int32] = try? message.details["finished_tasks"] else {
+                resetStatus()
                 return
             }
+            defer { finishDailyTasks(lastTaskID: ids.last) }
             for id in ids {
                 guard let task = dailyTask(coreID: id) else {
                     continue
@@ -325,7 +325,9 @@ extension MAAViewModel {
         }
 
         if info.taskchain == "CloseDown" {
-            // WPF retains this task-chain callback but currently performs no operation.
+            if emulatorShutdown?.taskID == info.taskid {
+                emulatorShutdown?.completed = message.code == .TaskChainCompleted
+            }
             return
         }
 

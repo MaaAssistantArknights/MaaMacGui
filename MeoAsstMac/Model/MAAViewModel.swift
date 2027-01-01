@@ -30,6 +30,13 @@ import SwiftUI
 
     // MARK: - Core Callback
 
+    var emulatorShutdown: EmulatorShutdown?
+    // Invalidate suspended work on stop/reset, even if the next run is also pending.
+    private var runID = UUID()
+    private var shutdownInFlight = false
+
+    private var canStart: Bool { status == .idle && !shutdownInFlight }
+
     private var messageTask: Task<Void, Never>?
     weak var logStore: (any LogStore)?
 
@@ -207,6 +214,7 @@ extension MAAViewModel {
             throw MAAError.handleNotRunning
         }
 
+        emulatorShutdown = nil
         logStore?.clearLogs()
         taskIDMap.removeAll()
         taskStatus.removeAll()
@@ -241,14 +249,52 @@ extension MAAViewModel {
     }
 
     func stop() async throws {
+        let stopID = UUID()
+        runID = stopID
+        emulatorShutdown = nil
         status = .pending
-        defer { handleEarlyReturn(backTo: .busy) }
+        defer { if runID == stopID { handleEarlyReturn(backTo: .busy) } }
 
         try await handle?.stop()
+        guard runID == stopID else { return }
         status = .idle
     }
 
+    func finishDailyTasks(lastTaskID: Int32?) {
+        guard let shutdown = emulatorShutdown,
+            shutdown.shouldRun(lastTaskID: lastTaskID, address: connectionAddress),
+            touchMode != .MacPlayTools, status == .busy
+        else {
+            resetStatus()
+            return
+        }
+
+        let id = runID
+        emulatorShutdown = nil
+        // An adb command already sent cannot be recalled. Keep the gate closed until it returns.
+        shutdownInFlight = true
+        status = .pending
+        Task {
+            defer { shutdownInFlight = false }
+            guard runID == id else { return }
+            guard connectionAddress == shutdown.serial, touchMode != .MacPlayTools else {
+                resetStatus()
+                return
+            }
+            let requested = await shutdown.requestPowerOff()
+            guard runID == id else { return }
+            if requested {
+                logInfo("已请求关闭模拟器")
+            } else {
+                logWarn("无法确认模拟器实例或发送关机请求")
+            }
+            resetStatus()
+        }
+    }
+
     func resetStatus() {
+        runID = UUID()
+        emulatorShutdown = nil
         if touchMode == .MacPlayTools, toolsMode == .MacSCK {
             Task { [handle] in
                 _ = await handle?.releaseScreencap()
@@ -437,6 +483,7 @@ extension MAAViewModel {
 
 extension MAAViewModel {
     func tryStartTasks() async {
+        guard canStart else { return }
         do {
             logStore?.setDailyTasksDetailMode(.log)
             try await startTasks()
@@ -447,8 +494,11 @@ extension MAAViewModel {
     }
 
     private func startTasks() async throws {
+        guard canStart else { return }
+        let id = UUID()
+        runID = id
         status = .pending
-        defer { handleEarlyReturn(backTo: .idle) }
+        defer { if runID == id { handleEarlyReturn(backTo: .idle) } }
 
         var firstStart = true
         for (index, task) in tasks.enumerated() {
@@ -460,7 +510,9 @@ extension MAAViewModel {
             tasks[index] = .init(id: task.id, task: .startup(config), enabled: task.enabled)
 
             if touchMode == .MacPlayTools, task.enabled, config.start_game_enabled, firstStart {
-                guard await startGame(client: config.client_type) else {
+                let started = await startGame(client: config.client_type)
+                guard runID == id else { return }
+                guard started else {
                     throw MAAError.gameStartFailed
                 }
                 firstStart = false
@@ -476,17 +528,39 @@ extension MAAViewModel {
             tasks[index] = .init(id: task.id, task: .closedown(config), enabled: task.enabled)
         }
 
+        let address = connectionAddress
+        let useADB = touchMode != .MacPlayTools
         try await ensureHandle()
+        guard runID == id else { return }
 
-        for task in tasks {
-            guard task.enabled else { continue }
+        let queue = tasks.filter(\.enabled)
+        for (index, task) in queue.enumerated() {
+            guard let coreID = try await handle?.appendTask(task.task) else { continue }
+            guard runID == id else { return }
+            taskIDMap[coreID] = task.id
+            guard index == queue.count - 1, case .closedown(let config) = task.task, config.closeEmulator else {
+                continue
+            }
 
-            if let coreID = try await handle?.appendTask(task.task) {
-                taskIDMap[coreID] = task.id
+            if useADB, address == connectionAddress, touchMode != .MacPlayTools {
+                let target = await EmulatorShutdown.prepare(taskID: coreID, serial: address)
+                guard runID == id else { return }
+                emulatorShutdown = target
+            }
+            if emulatorShutdown == nil {
+                logWarn("无法确认模拟器实例或发送关机请求")
             }
         }
 
-        try await handle?.start()
+        guard runID == id else { return }
+        do {
+            try await handle?.start()
+        } catch {
+            guard runID == id else { return }
+            emulatorShutdown = nil
+            throw error
+        }
+        guard runID == id else { return }
         logStore?.taskStartTime = .now
 
         status = .busy
@@ -529,6 +603,7 @@ extension MAAViewModel {
 
 extension MAAViewModel {
     func startCopilot(type: MAATaskType, params: String) async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -544,6 +619,7 @@ extension MAAViewModel {
 
 extension MAAViewModel {
     func recognizeRecruit() async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -559,6 +635,7 @@ extension MAAViewModel {
     }
 
     func recognizeDepot() async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -570,6 +647,7 @@ extension MAAViewModel {
     }
 
     func recognizeVideo(video url: URL) async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -586,6 +664,7 @@ extension MAAViewModel {
     }
 
     func recognizeOperBox() async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -597,6 +676,7 @@ extension MAAViewModel {
     }
 
     func gachaPoll(once: Bool) async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
@@ -614,6 +694,7 @@ extension MAAViewModel {
     }
 
     func miniGame(name: String, params: Any? = nil) async throws {
+        guard !shutdownInFlight else { return }
         status = .pending
         defer { handleEarlyReturn(backTo: .idle) }
 
