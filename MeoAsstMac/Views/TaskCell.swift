@@ -24,9 +24,11 @@ struct TaskCell<Config: MAATaskConfiguration>: View {
                     Text(config.subtitle)
                         .font(.subheadline)
 
-                    Text(config.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        Text(config.summary)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .lineLimit(1)
             }

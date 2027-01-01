@@ -370,6 +370,7 @@ extension MAAViewModel {
             if isCopilot {
                 logError(.combatError)
             }
+            Task { await self.updateQueuedInfrastTaskParams() }
 
         case .TaskChainStart:
             // macOS task items do not currently support custom display names.
@@ -386,6 +387,7 @@ extension MAAViewModel {
                     let task = tasks[id],
                     case .infrast(let config) = task,
                     config.mode == .custom,
+                    config.plan_index >= 0,
                     let plan = try? MAAInfrast(path: config.filename),
                     plan.plans.indices.contains(config.plan_index)
                 {
@@ -421,6 +423,7 @@ extension MAAViewModel {
             } else {
                 logTrace(.completeTask(name: taskchainName))
             }
+            Task { await self.updateQueuedInfrastTaskParams() }
 
         case .TaskChainExtraInfo:
             let what: String? = try? message.details["what"]

@@ -55,6 +55,7 @@ struct InfrastConfiguration: MAATaskConfiguration {
 
     var filename: String
     var plan_index: Int
+    var plan_selection_version: Int = 1
 
     var title: String {
         type.description
@@ -77,7 +78,18 @@ struct InfrastConfiguration: MAATaskConfiguration {
             return String(localized: "单设施最优解")
         }
 
-        if let plan = try? MAAInfrast(path: filename), plan_index < plan.plans.count {
+        guard let plan = try? MAAInfrast(path: filename) else {
+            return String(localized: "未知排班")
+        }
+
+        if plan_index == -1 {
+            guard !plan.plans.isEmpty else {
+                return String(localized: "未知排班")
+            }
+            return plan.timeScheduleLabel()
+        }
+
+        if plan.plans.indices.contains(plan_index) {
             return plan.plans[plan_index].name ?? "\(plan_index)"
         } else {
             return String(localized: "未知排班")
@@ -91,7 +103,13 @@ struct InfrastConfiguration: MAATaskConfiguration {
     typealias Params = Self
 
     var params: Self {
-        self
+        guard mode == .custom, plan_index == -1 else {
+            return self
+        }
+
+        var config = self
+        config.plan_index = customPlan?.currentPlanIndex() ?? 0
+        return config
     }
 
     private var customPlan: MAAInfrast? {
@@ -172,5 +190,14 @@ extension InfrastConfiguration {
         self.continue_training = try container.decodeIfPresent(Bool.self, forKey: .continue_training) ?? true
         self.reception_message_board =
             try container.decodeIfPresent(Bool.self, forKey: .reception_message_board) ?? true
+
+        let decodedSelectionVersion =
+            try container.decodeIfPresent(Int.self, forKey: .plan_selection_version) ?? 0
+        self.plan_selection_version = 1
+        if decodedSelectionVersion == 0, self.mode == .custom, self.plan_index >= 0,
+            let plan = try? MAAInfrast(path: self.filename), plan.hasPlanPeriods
+        {
+            self.plan_index = -1
+        }
     }
 }

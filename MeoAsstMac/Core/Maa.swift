@@ -156,6 +156,12 @@ actor MAAHandle {
         }
     }
 
+    func setTaskParams(id: Int32, params: String) throws {
+        guard AsstSetTaskParams(handle, id, params).isTrue else {
+            throw MaaCoreError.setTaskParamsFailed
+        }
+    }
+
     func connect(adbPath: String, address: String, profile: String) async throws {
         connecting = true
         defer { connecting = false }
@@ -240,6 +246,7 @@ enum MaaCoreError: Error {
     case setUserDirectoryFailed
     case setInstanceOptionFailed
     case appendTaskFailed
+    case setTaskParamsFailed
     case startFailed
     case stopFailed
     case connectFailed

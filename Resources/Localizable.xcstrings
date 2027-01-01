@@ -4887,6 +4887,16 @@
         }
       }
     },
+    "时间轮换 (%@)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로테이션 시간 (%@)"
+          }
+        }
+      }
+    },
     "明日方舟工具箱" : {
       "localizations" : {
         "ko" : {

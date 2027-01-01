@@ -492,6 +492,27 @@ extension MAAViewModel {
         status = .busy
     }
 
+    /// 基建任务入队时已经解析了时间轮换班次；若前面的任务耗时跨过时间段，
+    /// 在下一个任务开始前重新解析并更新排队中的基建任务参数。
+    func updateQueuedInfrastTaskParams() async {
+        guard let handle else { return }
+
+        for (coreID, id) in taskIDMap {
+            guard taskStatus[id] == nil,
+                let task = tasks[id],
+                case .infrast(let config) = task,
+                config.mode == .custom,
+                config.plan_index == -1
+            else { continue }
+
+            do {
+                try await handle.setTaskParams(id: coreID, params: config.params.jsonString())
+            } catch {
+                logError("UpdateQueuedInfrastTaskParamsFailed: \(String(describing: error))")
+            }
+        }
+    }
+
     private func initScheduledDailyTaskTimer() {
         scheduledDailyTaskTimers = {
             guard let serializedString = serializedScheduledDailyTaskTimers else {
