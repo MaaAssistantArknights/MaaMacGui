@@ -46,19 +46,30 @@ extension MAAInfrast {
         }
     }
 
-    /// 返回给定时间所属计划的索引；与 WPF 一致，找不到匹配时回退到第一个计划。
+    /// 返回给定时间所属计划的索引，找不到匹配时回退到第一个计划。
+    /// 跨午夜的时间段按 22:00-06:00 处理；相邻时间段共享端点时优先从该端点开始的计划。
     func currentPlanIndex(at date: Date = .now) -> Int? {
         let now = Self.minutesSinceMidnight(date)
-        if let index = plans.firstIndex(where: { plan in
-            plan.period?.contains(where: { period in
+        var fallback: Int?
+        for (index, plan) in plans.enumerated() {
+            for period in plan.period ?? [] {
                 guard period.count >= 2,
                     let start = Self.minutesSinceMidnight(period[0]),
                     let end = Self.minutesSinceMidnight(period[1])
-                else { return false }
-                return start <= now && now <= end
-            }) ?? false
-        }) {
-            return index
+                else { continue }
+
+                let matches = start <= end ? start <= now && now <= end : now >= start || now <= end
+                guard matches else { continue }
+                if start == now {
+                    return index
+                }
+                if fallback == nil {
+                    fallback = index
+                }
+            }
+        }
+        if let fallback {
+            return fallback
         }
         return plans.isEmpty ? nil : 0
     }
@@ -79,15 +90,17 @@ extension MAAInfrast {
         return (components.hour ?? 0) * 60 + (components.minute ?? 0)
     }
 
-    /// 解析 JSON 里的 hh:mm 时间，兼容不补零的写法（如 5:00）。
+    /// 解析 JSON 里的 hh:mm 时间，兼容不补零的写法（如 5:00）和 24:00 日终时间。
     private static func minutesSinceMidnight(_ time: String) -> Int? {
         let parts = time.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 2,
             let hour = Int(parts[0].trimmingCharacters(in: .whitespaces)),
-            let minute = Int(parts[1].trimmingCharacters(in: .whitespaces)),
-            (0...23).contains(hour),
-            (0...59).contains(minute)
+            let minute = Int(parts[1].trimmingCharacters(in: .whitespaces))
         else { return nil }
+        if hour == 24, minute == 0 {
+            return 1440
+        }
+        guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
         return hour * 60 + minute
     }
 }

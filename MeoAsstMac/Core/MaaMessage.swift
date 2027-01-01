@@ -370,6 +370,7 @@ extension MAAViewModel {
             if isCopilot {
                 logError(.combatError)
             }
+            Task { await self.updateQueuedInfrastTaskParams() }
 
         case .TaskChainStart:
             // macOS task items do not currently support custom display names.
@@ -422,6 +423,7 @@ extension MAAViewModel {
             } else {
                 logTrace(.completeTask(name: taskchainName))
             }
+            Task { await self.updateQueuedInfrastTaskParams() }
 
         case .TaskChainExtraInfo:
             let what: String? = try? message.details["what"]

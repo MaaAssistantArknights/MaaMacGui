@@ -55,6 +55,7 @@ struct InfrastConfiguration: MAATaskConfiguration {
 
     var filename: String
     var plan_index: Int
+    var plan_selection_version: Int = 1
 
     var title: String {
         type.description
@@ -189,5 +190,14 @@ extension InfrastConfiguration {
         self.continue_training = try container.decodeIfPresent(Bool.self, forKey: .continue_training) ?? true
         self.reception_message_board =
             try container.decodeIfPresent(Bool.self, forKey: .reception_message_board) ?? true
+
+        let decodedSelectionVersion =
+            try container.decodeIfPresent(Int.self, forKey: .plan_selection_version) ?? 0
+        self.plan_selection_version = 1
+        if decodedSelectionVersion == 0, self.mode == .custom, self.plan_index >= 0,
+            let plan = try? MAAInfrast(path: self.filename), plan.hasPlanPeriods
+        {
+            self.plan_index = -1
+        }
     }
 }

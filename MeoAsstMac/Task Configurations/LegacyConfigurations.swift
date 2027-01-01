@@ -83,6 +83,11 @@ extension InfrastConfiguration {
         self.plan_index = config.plan_index
         self.continue_training = true
         self.reception_message_board = true
+        if self.mode == .custom, self.plan_index >= 0,
+            let plan = try? MAAInfrast(path: self.filename), plan.hasPlanPeriods
+        {
+            self.plan_index = -1
+        }
     }
 }
 
